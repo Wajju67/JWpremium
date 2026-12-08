@@ -535,6 +535,38 @@ async function seedDefaultProducts(defaultProducts) {
   return imported;
 }
 
+function subscribeAllOrders(onData, onError) {
+  requireConfigured();
+  return onSnapshot(
+    collection(db, 'orders'),
+    (snapshot) => {
+      const orders = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() || {};
+        const createdMillis =
+          data.createdAt && typeof data.createdAt.toMillis === 'function'
+            ? data.createdAt.toMillis()
+            : 0;
+        orders.push({ id: docSnap.id, ...data, createdMillis });
+      });
+      orders.sort((a, b) => b.createdMillis - a.createdMillis);
+      onData(orders);
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+async function updateOrderStatus(orderId, status) {
+  requireConfigured();
+  const cleanId = clampString(orderId, 120);
+  const allowed = ['placed', 'processing', 'shipped', 'delivered', 'cancelled'];
+  if (!cleanId) throw new Error('Order ID is required.');
+  if (!allowed.includes(status)) throw new Error('Invalid order status.');
+  await updateDoc(doc(db, 'orders', cleanId), { status });
+}
+
 function onAuthReady(callback) {
   authListeners.add(callback);
   if (authResolved) {
@@ -557,6 +589,8 @@ window.JWFirebase = {
   saveUserWishlist,
   createOrder,
   getUserOrders,
+  subscribeAllOrders,
+  updateOrderStatus,
   checkIsAdmin,
   getAdminAccessStatus,
   getCatalogProducts,

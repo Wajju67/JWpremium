@@ -46,10 +46,26 @@
   const kpiLowStock = document.getElementById('kpi-lowstock');
   const kpiOutStock = document.getElementById('kpi-outstock');
 
+  const inventoryHeaderActions = document.getElementById('inventory-header-actions');
+  const tabInventory = document.getElementById('tab-inventory');
+  const tabOrders = document.getElementById('tab-orders');
+  const tabInventoryCount = document.getElementById('tab-inventory-count');
+  const tabOrdersCount = document.getElementById('tab-orders-count');
+  const panelInventory = document.getElementById('panel-inventory');
+  const panelOrders = document.getElementById('panel-orders');
+
   const searchInput = document.getElementById('admin-search-input');
   const categoryFilter = document.getElementById('admin-category-filter');
   const stockFilter = document.getElementById('admin-stock-filter');
   const tableBody = document.getElementById('admin-table-body');
+
+  const kpiOrdersTotal = document.getElementById('kpi-orders-total');
+  const kpiOrdersPlaced = document.getElementById('kpi-orders-placed');
+  const kpiOrdersFulfilled = document.getElementById('kpi-orders-fulfilled');
+  const kpiOrdersRevenue = document.getElementById('kpi-orders-revenue');
+  const ordersSearchInput = document.getElementById('orders-search-input');
+  const ordersStatusFilter = document.getElementById('orders-status-filter');
+  const ordersTableBody = document.getElementById('orders-table-body');
 
   const editorDialog = document.getElementById('product-editor-dialog');
   const editorTitle = document.getElementById('product-editor-title');
@@ -80,8 +96,14 @@
   const deleteStatusEl = document.getElementById('delete-status');
   const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
 
+  const orderDetailsDialog = document.getElementById('order-details-dialog');
+  const orderDetailsTitle = document.getElementById('order-details-title');
+  const orderDetailsBody = document.getElementById('order-details-body');
+
   let allProducts = [];
+  let allOrders = [];
   let unsubscribeProducts = null;
+  let unsubscribeOrders = null;
   let pendingDeleteId = null;
   let idTouchedManually = false;
   let variantsTouchedManually = false;
@@ -94,6 +116,26 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function formatMoney(amount) {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(Number(amount || 0));
+  }
+
+  function formatOrderDate(millis) {
+    if (!millis) return 'Just now';
+    return new Date(millis).toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   }
 
   function showToast(message) {
@@ -181,6 +223,7 @@
     if (kpiInStock) kpiInStock.textContent = String(inStock);
     if (kpiLowStock) kpiLowStock.textContent = String(lowStock);
     if (kpiOutStock) kpiOutStock.textContent = String(outStock);
+    if (tabInventoryCount) tabInventoryCount.textContent = String(total);
 
     const isEmpty = total === 0;
     if (emptyCloudBanner) emptyCloudBanner.hidden = !isEmpty;
@@ -474,10 +517,242 @@
     }
   }
 
+  function switchAdminTab(tabName) {
+    const isOrders = tabName === 'orders';
+    if (tabInventory) {
+      tabInventory.setAttribute('aria-selected', String(!isOrders));
+      tabInventory.tabIndex = isOrders ? -1 : 0;
+    }
+    if (tabOrders) {
+      tabOrders.setAttribute('aria-selected', String(isOrders));
+      tabOrders.tabIndex = isOrders ? 0 : -1;
+    }
+    if (panelInventory) panelInventory.hidden = isOrders;
+    if (panelOrders) panelOrders.hidden = !isOrders;
+    if (inventoryHeaderActions) inventoryHeaderActions.hidden = isOrders;
+  }
+
+  function getFilteredOrders() {
+    const term = (ordersSearchInput?.value || '').trim().toLowerCase();
+    const status = ordersStatusFilter?.value || 'all';
+
+    return allOrders.filter((order) => {
+      const orderStatus = order.status || 'placed';
+      if (status !== 'all' && orderStatus !== status) return false;
+      if (!term) return true;
+
+      const addr = order.shippingAddress || {};
+      const itemsText = (order.items || []).map((i) => i.name || '').join(' ').toLowerCase();
+      return (
+        (order.id || '').toLowerCase().includes(term) ||
+        (order.customerName || '').toLowerCase().includes(term) ||
+        (order.customerEmail || '').toLowerCase().includes(term) ||
+        (addr.fullName || '').toLowerCase().includes(term) ||
+        (addr.phone || '').toLowerCase().includes(term) ||
+        (addr.city || '').toLowerCase().includes(term) ||
+        itemsText.includes(term)
+      );
+    });
+  }
+
+  function renderOrdersKpis() {
+    const total = allOrders.length;
+    const placed = allOrders.filter((o) => (o.status || 'placed') === 'placed').length;
+    const fulfilled = allOrders.filter(
+      (o) => o.status === 'shipped' || o.status === 'delivered'
+    ).length;
+    const revenue = allOrders
+      .filter((o) => o.status !== 'cancelled')
+      .reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
+
+    if (kpiOrdersTotal) kpiOrdersTotal.textContent = String(total);
+    if (kpiOrdersPlaced) kpiOrdersPlaced.textContent = String(placed);
+    if (kpiOrdersFulfilled) kpiOrdersFulfilled.textContent = String(fulfilled);
+    if (kpiOrdersRevenue) kpiOrdersRevenue.textContent = formatMoney(revenue);
+    if (tabOrdersCount) tabOrdersCount.textContent = String(total);
+  }
+
+  function renderOrdersTable() {
+    if (!ordersTableBody) return;
+    const orders = getFilteredOrders();
+
+    if (allOrders.length === 0) {
+      ordersTableBody.innerHTML = `
+        <tr>
+          <td colspan="6" class="admin-table-empty">No customer orders placed yet.</td>
+        </tr>
+      `;
+      return;
+    }
+
+    if (orders.length === 0) {
+      ordersTableBody.innerHTML = `
+        <tr>
+          <td colspan="6" class="admin-table-empty">No orders match your current search or filter.</td>
+        </tr>
+      `;
+      return;
+    }
+
+    ordersTableBody.innerHTML = orders
+      .map((order) => {
+        const safeId = escapeHtml(order.id);
+        const shortId = escapeHtml(order.id.slice(0, 8).toUpperCase());
+        const addr = order.shippingAddress || {};
+        const customerName = escapeHtml(addr.fullName || order.customerName || 'Customer');
+        const customerEmail = escapeHtml(order.customerEmail || '');
+        const customerPhone = escapeHtml(addr.phone || '');
+        const cityLine = [addr.city, addr.state, addr.postalCode].filter(Boolean).join(', ');
+        const items = Array.isArray(order.items) ? order.items : [];
+        const currentStatus = order.status || 'placed';
+
+        return `
+          <tr data-order-id="${safeId}">
+            <th scope="row">
+              <div class="order-customer-block">
+                <span class="order-customer-name">#${shortId}</span>
+                <span class="order-sub-line">${escapeHtml(formatOrderDate(order.createdMillis))}</span>
+              </div>
+            </th>
+            <td>
+              <div class="order-customer-block">
+                <span class="order-customer-name">${customerName}</span>
+                ${customerEmail ? `<span class="order-sub-line">${customerEmail}</span>` : ''}
+                ${customerPhone ? `<span class="order-sub-line">${customerPhone}</span>` : ''}
+                ${cityLine ? `<span class="order-sub-line">${escapeHtml(cityLine)}</span>` : ''}
+              </div>
+            </td>
+            <td>
+              <ul class="order-items-list">
+                ${items
+                  .map(
+                    (it) =>
+                      `<li>${Number(it.qty || 1)}&times; ${escapeHtml(it.name)} <span class="order-sub-line">(${escapeHtml(it.variant || 'Standard')})</span></li>`
+                  )
+                  .join('')}
+              </ul>
+            </td>
+            <td class="order-total-cell">${formatMoney(order.subtotal)}</td>
+            <td>
+              <select
+                class="admin-inline-select"
+                data-order-status="${escapeHtml(currentStatus)}"
+                data-order-id="${safeId}"
+                aria-label="Order status for order ${shortId}"
+              >
+                <option value="placed" ${currentStatus === 'placed' ? 'selected' : ''}>Placed</option>
+                <option value="processing" ${currentStatus === 'processing' ? 'selected' : ''}>Processing</option>
+                <option value="shipped" ${currentStatus === 'shipped' ? 'selected' : ''}>Shipped</option>
+                <option value="delivered" ${currentStatus === 'delivered' ? 'selected' : ''}>Delivered</option>
+                <option value="cancelled" ${currentStatus === 'cancelled' ? 'selected' : ''}>Cancelled</option>
+              </select>
+            </td>
+            <td>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                data-order-action="view"
+                data-id="${safeId}"
+                aria-label="View details for order ${shortId}"
+              >
+                View
+              </button>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  function openOrderDetailsDialog(orderId) {
+    const order = allOrders.find((o) => o.id === orderId);
+    if (!order || !orderDetailsDialog || !orderDetailsBody) return;
+
+    const shortId = order.id.slice(0, 8).toUpperCase();
+    const addr = order.shippingAddress || {};
+    const items = Array.isArray(order.items) ? order.items : [];
+    const statusLabel = (order.status || 'placed').toUpperCase();
+
+    if (orderDetailsTitle) {
+      orderDetailsTitle.textContent = `Order #${shortId}`;
+    }
+
+    orderDetailsBody.innerHTML = `
+      <div class="order-detail-sections">
+        <div class="order-detail-card">
+          <h2 class="order-detail-heading">Order Summary</h2>
+          <div><strong>Order ID:</strong> <code>${escapeHtml(order.id)}</code></div>
+          <div><strong>Placed:</strong> ${escapeHtml(formatOrderDate(order.createdMillis))}</div>
+          <div><strong>Status:</strong> ${escapeHtml(statusLabel)}</div>
+        </div>
+
+        <div class="order-detail-card">
+          <h2 class="order-detail-heading">Customer &amp; Shipping Address</h2>
+          <div><strong>${escapeHtml(addr.fullName || order.customerName || 'Customer')}</strong></div>
+          ${order.customerEmail ? `<div>${escapeHtml(order.customerEmail)}</div>` : ''}
+          ${addr.phone ? `<div>Phone: ${escapeHtml(addr.phone)}</div>` : ''}
+          ${addr.street ? `<div>${escapeHtml(addr.street)}</div>` : ''}
+          <div>${escapeHtml([addr.city, addr.state, addr.postalCode].filter(Boolean).join(', '))}</div>
+        </div>
+
+        <div class="order-detail-card">
+          <h2 class="order-detail-heading">Items</h2>
+          <ul class="order-detail-items">
+            ${items
+              .map((item) => {
+                const qty = Number(item.qty || 1);
+                const unitPrice = Number(item.unitPrice || 0);
+                return `
+                  <li class="order-detail-item-row">
+                    <div>
+                      <strong>${escapeHtml(item.name)}</strong>
+                      <div class="order-sub-line">${escapeHtml(item.variant || 'Standard')} &times; ${qty} (${formatMoney(unitPrice)} each)</div>
+                    </div>
+                    <strong>${formatMoney(unitPrice * qty)}</strong>
+                  </li>
+                `;
+              })
+              .join('')}
+          </ul>
+          <div class="order-detail-total-row">
+            <span>Total (${escapeHtml(order.currency || 'INR')})</span>
+            <span>${formatMoney(order.subtotal)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    orderDetailsDialog.showModal();
+  }
+
+  async function handleOrderStatusChange(selectEl) {
+    const fb = window.JWFirebase;
+    if (!fb || typeof fb.updateOrderStatus !== 'function') return;
+
+    const orderId = selectEl.dataset.orderId;
+    const newStatus = selectEl.value;
+    selectEl.dataset.orderStatus = newStatus;
+    selectEl.disabled = true;
+
+    try {
+      await fb.updateOrderStatus(orderId, newStatus);
+      showToast(`Order #${orderId.slice(0, 8).toUpperCase()} marked "${newStatus}".`);
+    } catch (err) {
+      showToast(fb.formatError(err));
+      renderOrdersTable();
+    } finally {
+      selectEl.disabled = false;
+    }
+  }
+
   function stopCatalogSubscription() {
     if (typeof unsubscribeProducts === 'function') {
       unsubscribeProducts();
       unsubscribeProducts = null;
+    }
+    if (typeof unsubscribeOrders === 'function') {
+      unsubscribeOrders();
+      unsubscribeOrders = null;
     }
   }
 
@@ -502,6 +777,25 @@
         }
       }
     );
+
+    if (typeof fb.subscribeAllOrders === 'function') {
+      unsubscribeOrders = fb.subscribeAllOrders(
+        (orders) => {
+          allOrders = orders;
+          renderOrdersKpis();
+          renderOrdersTable();
+        },
+        (err) => {
+          if (ordersTableBody) {
+            ordersTableBody.innerHTML = `
+              <tr>
+                <td colspan="6" class="admin-table-empty">${escapeHtml(fb.formatError(err))}</td>
+              </tr>
+            `;
+          }
+        }
+      );
+    }
   }
 
   async function evaluateAdminAccess(user) {
@@ -660,6 +954,51 @@
       if (!ctrl) return;
       ctrl.addEventListener(ctrl.tagName === 'INPUT' ? 'input' : 'change', renderTable);
     });
+
+    if (tabInventory && tabOrders) {
+      tabInventory.addEventListener('click', () => switchAdminTab('inventory'));
+      tabOrders.addEventListener('click', () => switchAdminTab('orders'));
+
+      const tabButtons = [tabInventory, tabOrders];
+      tabButtons.forEach((btn, idx) => {
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+            e.preventDefault();
+            const nextIdx =
+              e.key === 'Home'
+                ? 0
+                : e.key === 'End'
+                  ? tabButtons.length - 1
+                  : (idx + 1) % tabButtons.length;
+            const nextBtn = tabButtons[nextIdx];
+            switchAdminTab(nextBtn === tabOrders ? 'orders' : 'inventory');
+            nextBtn.focus();
+            nextBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
+        });
+      });
+    }
+
+    [ordersSearchInput, ordersStatusFilter].forEach((ctrl) => {
+      if (!ctrl) return;
+      ctrl.addEventListener(ctrl.tagName === 'INPUT' ? 'input' : 'change', renderOrdersTable);
+    });
+
+    if (ordersTableBody) {
+      ordersTableBody.addEventListener('change', (e) => {
+        const selectEl = e.target.closest('[data-order-status]');
+        if (selectEl) {
+          handleOrderStatusChange(selectEl);
+        }
+      });
+
+      ordersTableBody.addEventListener('click', (e) => {
+        const viewBtn = e.target.closest('[data-order-action="view"]');
+        if (viewBtn) {
+          openOrderDetailsDialog(viewBtn.dataset.id);
+        }
+      });
+    }
 
     if (tableBody) {
       tableBody.addEventListener('change', (e) => {

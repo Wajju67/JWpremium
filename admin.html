@@ -152,13 +152,13 @@
       <section id="admin-dashboard-view" class="container admin-dashboard" hidden>
         <div class="admin-hero-bar">
           <div>
-            <span class="section-kicker">Catalog &amp; Inventory</span>
-            <h1 class="admin-page-title">Manage Store Items</h1>
+            <span class="section-kicker">Store Management</span>
+            <h1 class="admin-page-title">J&amp;W Admin Console</h1>
             <p class="admin-page-subtitle">
-              Add new jackets or watches, remove items, and update prices or stock availability in real time.
+              Manage store inventory, prices, stock availability, and customer orders in real time.
             </p>
           </div>
-          <div class="admin-primary-actions">
+          <div id="inventory-header-actions" class="admin-primary-actions">
             <button type="button" id="seed-catalog-btn" class="btn btn-outline btn-sm" hidden>
               Import Starter 8 Items
             </button>
@@ -168,92 +168,197 @@
           </div>
         </div>
 
-        <!-- Seed Prompt Banner (shown only when Firestore products collection is empty) -->
-        <div id="admin-empty-cloud-banner" class="admin-banner" hidden>
-          <div>
-            <strong>Cloud catalog is currently empty.</strong>
-            <span>Import your 8 starter J&amp;W jackets and watches to Cloud Firestore so you can edit their prices and stock here, or add your first new item.</span>
-          </div>
-          <button type="button" id="seed-banner-btn" class="btn btn-primary btn-sm">
-            Import Starter 8 Items
+        <!-- Section Tabs -->
+        <div class="admin-tablist" role="tablist" aria-label="Admin sections">
+          <button
+            type="button"
+            role="tab"
+            id="tab-inventory"
+            class="admin-tab-btn"
+            aria-selected="true"
+            tabindex="0"
+          >
+            Inventory <span id="tab-inventory-count" class="admin-tab-count">0</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-orders"
+            class="admin-tab-btn"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Orders <span id="tab-orders-count" class="admin-tab-count">0</span>
           </button>
         </div>
 
-        <!-- Summary KPI Cards -->
-        <div class="admin-kpi-grid" aria-label="Inventory summary">
-          <article class="admin-kpi-card">
-            <span class="admin-kpi-label">Total Items</span>
-            <strong id="kpi-total" class="admin-kpi-value">0</strong>
-          </article>
-          <article class="admin-kpi-card">
-            <span class="admin-kpi-label">In Stock</span>
-            <strong id="kpi-instock" class="admin-kpi-value">0</strong>
-          </article>
-          <article class="admin-kpi-card">
-            <span class="admin-kpi-label">Low Stock</span>
-            <strong id="kpi-lowstock" class="admin-kpi-value">0</strong>
-          </article>
-          <article class="admin-kpi-card">
-            <span class="admin-kpi-label">Out of Stock</span>
-            <strong id="kpi-outstock" class="admin-kpi-value">0</strong>
-          </article>
-        </div>
-
-        <!-- Filter & Search Controls -->
-        <div class="admin-toolbar">
-          <div class="admin-search-wrap">
-            <label for="admin-search-input" class="visually-hidden">Search inventory</label>
-            <input
-              id="admin-search-input"
-              type="search"
-              class="admin-control-input"
-              placeholder="Search by item name, ID, or subtitle..."
-            >
-          </div>
-
-          <div class="admin-filter-group">
-            <div class="admin-select-wrap">
-              <label for="admin-category-filter" class="visually-hidden">Filter by category</label>
-              <select id="admin-category-filter" class="admin-control-select">
-                <option value="all">All Categories</option>
-                <option value="jackets">Jackets</option>
-                <option value="watches">Watches</option>
-              </select>
+        <!-- Inventory Tab Panel -->
+        <div id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory">
+          <div class="admin-panel-inner">
+            <!-- Seed Prompt Banner (shown only when Firestore products collection is empty) -->
+            <div id="admin-empty-cloud-banner" class="admin-banner" hidden>
+              <div>
+                <strong>Cloud catalog is currently empty.</strong>
+                <span>Import your 8 starter J&amp;W jackets and watches to Cloud Firestore so you can edit their prices and stock here, or add your first new item.</span>
+              </div>
+              <button type="button" id="seed-banner-btn" class="btn btn-primary btn-sm">
+                Import Starter 8 Items
+              </button>
             </div>
 
-            <div class="admin-select-wrap">
-              <label for="admin-stock-filter" class="visually-hidden">Filter by stock status</label>
-              <select id="admin-stock-filter" class="admin-control-select">
-                <option value="all">All Stock States</option>
-                <option value="in_stock">In Stock</option>
-                <option value="low_stock">Low Stock</option>
-                <option value="out_of_stock">Out of Stock</option>
-              </select>
+            <!-- Summary KPI Cards -->
+            <div class="admin-kpi-grid" aria-label="Inventory summary">
+              <article class="admin-kpi-card">
+                <span class="admin-kpi-label">Total Items</span>
+                <strong id="kpi-total" class="admin-kpi-value">0</strong>
+              </article>
+              <article class="admin-kpi-card">
+                <span class="admin-kpi-label">In Stock</span>
+                <strong id="kpi-instock" class="admin-kpi-value">0</strong>
+              </article>
+              <article class="admin-kpi-card">
+                <span class="admin-kpi-label">Low Stock</span>
+                <strong id="kpi-lowstock" class="admin-kpi-value">0</strong>
+              </article>
+              <article class="admin-kpi-card">
+                <span class="admin-kpi-label">Out of Stock</span>
+                <strong id="kpi-outstock" class="admin-kpi-value">0</strong>
+              </article>
+            </div>
+
+            <!-- Filter & Search Controls -->
+            <div class="admin-toolbar">
+              <div class="admin-search-wrap">
+                <label for="admin-search-input" class="visually-hidden">Search inventory</label>
+                <input
+                  id="admin-search-input"
+                  type="search"
+                  class="admin-control-input"
+                  placeholder="Search by item name, ID, or subtitle..."
+                >
+              </div>
+
+              <div class="admin-filter-group">
+                <div class="admin-select-wrap">
+                  <label for="admin-category-filter" class="visually-hidden">Filter by category</label>
+                  <select id="admin-category-filter" class="admin-control-select">
+                    <option value="all">All Categories</option>
+                    <option value="jackets">Jackets</option>
+                    <option value="watches">Watches</option>
+                  </select>
+                </div>
+
+                <div class="admin-select-wrap">
+                  <label for="admin-stock-filter" class="visually-hidden">Filter by stock status</label>
+                  <select id="admin-stock-filter" class="admin-control-select">
+                    <option value="all">All Stock States</option>
+                    <option value="in_stock">In Stock</option>
+                    <option value="low_stock">Low Stock</option>
+                    <option value="out_of_stock">Out of Stock</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Responsive Inventory Table -->
+            <div tabindex="0" role="region" aria-labelledby="inventory-table-caption" class="table-wrapper">
+              <table class="admin-table">
+                <caption id="inventory-table-caption" class="visually-hidden">
+                  J&amp;W store products with inline price and stock controls
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Item</th>
+                    <th scope="col">Price (INR)</th>
+                    <th scope="col">Availability</th>
+                    <th scope="col">Stock Qty</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-table-body">
+                  <tr>
+                    <td colspan="5" class="admin-table-empty">Loading inventory...</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
 
-        <!-- Responsive Inventory Table -->
-        <div tabindex="0" role="region" aria-labelledby="inventory-table-caption" class="table-wrapper">
-          <table class="admin-table">
-            <caption id="inventory-table-caption" class="visually-hidden">
-              J&amp;W store products with inline price and stock controls
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                <th scope="col">Price (INR)</th>
-                <th scope="col">Availability</th>
-                <th scope="col">Stock Qty</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="admin-table-body">
-              <tr>
-                <td colspan="5" class="admin-table-empty">Loading inventory...</td>
-              </tr>
-            </tbody>
-          </table>
+        <!-- Orders Tab Panel -->
+        <div id="panel-orders" role="tabpanel" aria-labelledby="tab-orders" hidden>
+          <div class="admin-panel-inner">
+            <!-- Orders KPI Cards -->
+            <div class="admin-kpi-grid" aria-label="Orders summary">
+              <article class="admin-kpi-card">
+                <span class="admin-kpi-label">Total Orders</span>
+                <strong id="kpi-orders-total" class="admin-kpi-value">0</strong>
+              </article>
+              <article class="admin-kpi-card">
+                <span class="admin-kpi-label">New (Placed)</span>
+                <strong id="kpi-orders-placed" class="admin-kpi-value">0</strong>
+              </article>
+              <article class="admin-kpi-card">
+                <span class="admin-kpi-label">Fulfilled / Shipped</span>
+                <strong id="kpi-orders-fulfilled" class="admin-kpi-value">0</strong>
+              </article>
+              <article class="admin-kpi-card">
+                <span class="admin-kpi-label">Total Revenue</span>
+                <strong id="kpi-orders-revenue" class="admin-kpi-value">₹0</strong>
+              </article>
+            </div>
+
+            <!-- Orders Filter & Search Controls -->
+            <div class="admin-toolbar">
+              <div class="admin-search-wrap">
+                <label for="orders-search-input" class="visually-hidden">Search orders</label>
+                <input
+                  id="orders-search-input"
+                  type="search"
+                  class="admin-control-input"
+                  placeholder="Search by order ID, customer name, email, phone, or city..."
+                >
+              </div>
+
+              <div class="admin-filter-group">
+                <div class="admin-select-wrap">
+                  <label for="orders-status-filter" class="visually-hidden">Filter by order status</label>
+                  <select id="orders-status-filter" class="admin-control-select">
+                    <option value="all">All Order Statuses</option>
+                    <option value="placed">Placed</option>
+                    <option value="processing">Processing</option>
+                    <option value="shipped">Shipped</option>
+                    <option value="delivered">Delivered</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Responsive Orders Table -->
+            <div tabindex="0" role="region" aria-labelledby="orders-table-caption" class="table-wrapper">
+              <table class="admin-table admin-orders-table">
+                <caption id="orders-table-caption" class="visually-hidden">
+                  Customer orders with shipping information, items ordered, totals, and status controls
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Order</th>
+                    <th scope="col">Customer &amp; Shipping</th>
+                    <th scope="col">Items Ordered</th>
+                    <th scope="col">Total (INR)</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-table-body">
+                  <tr>
+                    <td colspan="6" class="admin-table-empty">Loading orders...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -392,6 +497,19 @@
             <button type="button" id="confirm-delete-btn" class="btn btn-danger">Remove Item</button>
           </form>
         </div>
+      </div>
+    </dialog>
+
+    <!-- Order Details Modal -->
+    <dialog id="order-details-dialog" class="modal-dialog modal-dialog--narrow" closedby="any" aria-labelledby="order-details-title">
+      <div class="dialog-shell">
+        <div class="dialog-header">
+          <h1 id="order-details-title">Order Details</h1>
+          <form method="dialog">
+            <button type="submit" class="dialog-close" aria-label="Close order details">&times;</button>
+          </form>
+        </div>
+        <div id="order-details-body" class="dialog-body"></div>
       </div>
     </dialog>
 

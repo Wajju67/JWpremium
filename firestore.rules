@@ -59,9 +59,11 @@ rules_version = '2';
 //   - items: list (required, 1..50 items)
 //   - subtotal: number (int or float, required, > 0)
 //   - currency: string (required, must equal 'INR')
-//   - status: string (required, must equal 'placed' on create)
-//   - createdAt: timestamp (required)
-//   Note: Client updates and deletes are completely denied on orders.
+//   - status: string (required, must equal 'placed' on create; verified admins may update to 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled')
+//   - createdAt: timestamp (required, immutable)
+//   Note: Customers may read and create only their own orders. Verified admins
+//   may read all orders and update only the `status` field; all other fields
+//   are immutable and deletes are strictly denied.
 //
 // ============================================================================
 
@@ -201,6 +203,24 @@ service cloud.firestore {
              data.createdAt is timestamp;
     }
 
+    // Validate admin-only order status updates while keeping all order details immutable
+    function isValidAdminOrderStatusUpdate() {
+      let immutableFields = [
+        'userId',
+        'customerName',
+        'customerEmail',
+        'shippingAddress',
+        'items',
+        'subtotal',
+        'currency',
+        'createdAt'
+      ];
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+             areImmutableFieldsUnchanged(immutableFields) &&
+             request.resource.data.status is string &&
+             request.resource.data.status in ['placed', 'processing', 'shipped', 'delivered', 'cancelled'];
+    }
+
     // Validate product catalog & inventory document schema, types, and bounds
     function isValidProduct(data, productId) {
       let allowedFields = [
@@ -296,15 +316,20 @@ service cloud.firestore {
 
     // Customer orders (contains PII: customerEmail, shippingAddress)
     // Owners can read their own orders and place new 'placed' orders.
-    // Client updates and deletes are strictly forbidden to preserve order integrity.
+    // Verified admins can read all orders and update only the 'status' field;
+    // all other fields are immutable and deletes are denied to preserve audit integrity.
     match /orders/{orderId} {
-      allow read: if isAuthenticated() &&
-                     resource.data.userId == request.auth.uid;
+      allow read: if (isAuthenticated() &&
+                      resource.data.userId == request.auth.uid) ||
+                     isAdmin();
 
       allow create: if isAuthenticated() &&
                        isValidOrder(request.resource.data);
 
-      allow update, delete: if false;
+      allow update: if isAdmin() &&
+                       isValidAdminOrderStatusUpdate();
+
+      allow delete: if false;
     }
 
     // ========================================================================
