@@ -38,10 +38,12 @@
   }
 
   function formatMoney(amount) {
-    return `$${Number(amount).toLocaleString('en-US', {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
-    })}`;
+    }).format(Number(amount));
   }
 
   function getProductById(id) {

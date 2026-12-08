@@ -39,7 +39,7 @@ When you finish taking your product photos, simply **save your new photo with th
 ## 3. How to Change Product Names, Prices, or Add More Items
 1. Open **`js/jw-products.js`** in any text editor (Notepad, VS Code, TextEdit).
 2. Each product looks like a small labeled block (`name`, `subtitle`, `price`, `image`, `variants`, `description`).
-3. Edit the text or price inside the quotes/numbers, save the file, and refresh your browser.
+3. Prices are displayed in Indian rupees (INR); edit the numeric prices in rupees, save the file, and refresh your browser.
 
 ## 4. How to Change Your Email / Store Details
 Open **`index.html`** and search for `hello@jw-atelier.com` to replace it with your real business email.
