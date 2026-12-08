@@ -247,10 +247,32 @@
       state.cart.push({ id: productId, variant: chosenVariant, qty: 1 });
     }
 
-    saveJson(STORAGE_KEYS.cart, state.cart);
+    persistCart();
     updateBadges();
     renderCart();
     showToast(`Added "${product.name}" (${chosenVariant}) to your bag`);
+  }
+
+  function persistCart() {
+    saveJson(STORAGE_KEYS.cart, state.cart);
+    const fb = window.JWFirebase;
+    const user = fb && fb.getCurrentUser();
+    if (fb && fb.isConfigured() && user) {
+      fb.saveUserCart(user.uid, state.cart).catch((err) => {
+        console.warn('Could not sync bag to Firestore:', err);
+      });
+    }
+  }
+
+  function persistWishlist() {
+    saveJson(STORAGE_KEYS.wishlist, state.wishlist);
+    const fb = window.JWFirebase;
+    const user = fb && fb.getCurrentUser();
+    if (fb && fb.isConfigured() && user) {
+      fb.saveUserWishlist(user.uid, state.wishlist).catch((err) => {
+        console.warn('Could not sync wishlist to Firestore:', err);
+      });
+    }
   }
 
   function updateCartQty(index, delta) {
@@ -260,14 +282,14 @@
     if (entry.qty <= 0) {
       state.cart.splice(index, 1);
     }
-    saveJson(STORAGE_KEYS.cart, state.cart);
+    persistCart();
     updateBadges();
     renderCart();
   }
 
   function removeCartItem(index) {
     state.cart.splice(index, 1);
-    saveJson(STORAGE_KEYS.cart, state.cart);
+    persistCart();
     updateBadges();
     renderCart();
   }
@@ -285,7 +307,7 @@
       showToast(`Removed "${product.name}" from wishlist`);
     }
 
-    saveJson(STORAGE_KEYS.wishlist, state.wishlist);
+    persistWishlist();
     updateBadges();
     renderCatalog();
     renderWishlist();
@@ -631,16 +653,229 @@
       case 'close-mobile-link':
         closeModal('mobile-menu-dialog');
         break;
-      case 'checkout-demo':
+      case 'open-checkout':
+        closeModal('cart-dialog');
+        openCheckoutModal();
+        break;
+    }
+  });
+
+  function updateHeaderAccountUI(user) {
+    const label = document.getElementById('account-nav-label');
+    const link = document.getElementById('account-nav-link');
+    const mobileLink = document.getElementById('mobile-account-link');
+
+    if (user) {
+      const firstName = (user.displayName || user.email || 'Account').split(' ')[0];
+      if (label) label.textContent = firstName;
+      if (link) link.setAttribute('aria-label', `Account (${firstName})`);
+      if (mobileLink) mobileLink.textContent = `Account (${firstName})`;
+    } else {
+      if (label) label.textContent = 'Sign in';
+      if (link) link.setAttribute('aria-label', 'Sign in to your account');
+      if (mobileLink) mobileLink.textContent = 'Sign in';
+    }
+  }
+
+  function buildOrderPayload() {
+    const items = [];
+    let subtotal = 0;
+
+    for (const entry of state.cart) {
+      const product = getProductById(entry.id);
+      if (!product) continue;
+      const qty = Math.max(1, Math.floor(Number(entry.qty || 1)));
+      subtotal += product.price * qty;
+      items.push({
+        id: product.id,
+        name: product.name,
+        variant: entry.variant || 'Standard',
+        qty,
+        unitPrice: product.price,
+      });
+    }
+
+    return { items, subtotal };
+  }
+
+  function openCheckoutModal() {
+    const body = document.getElementById('checkout-body');
+    if (!body) return;
+
+    const { items, subtotal } = buildOrderPayload();
+    if (items.length === 0) {
+      showToast('Your shopping bag is empty.');
+      return;
+    }
+
+    const fb = window.JWFirebase;
+    const isConfigured = fb && fb.isConfigured();
+    const user = fb ? fb.getCurrentUser() : null;
+
+    if (isConfigured && !user) {
+      body.innerHTML = `
+        <div class="checkout-auth-gate">
+          <div class="checkout-summary">
+            <div class="checkout-summary-row">
+              <span>${items.reduce((sum, i) => sum + i.qty, 0)} item(s) in bag</span>
+              <span>${formatMoney(subtotal)}</span>
+            </div>
+          </div>
+          <p>
+            Please sign in or create a free J&amp;W account to save your shipping address and track your order history. Your bag stays saved.
+          </p>
+          <a href="login.html" class="btn btn-primary btn-full">Sign in / Create Account</a>
+        </div>
+      `;
+      openModal('checkout-dialog');
+      return;
+    }
+
+    const defaultName = user?.displayName || '';
+    body.innerHTML = `
+      <div class="checkout-summary">
+        <div class="checkout-summary-row">
+          <span>${items.reduce((sum, i) => sum + i.qty, 0)} item(s)</span>
+          <span>Total: ${formatMoney(subtotal)}</span>
+        </div>
+      </div>
+
+      ${
+        !isConfigured
+          ? '<p class="product-spec" style="margin-bottom: 14px;">Preview mode: paste your Firebase config in <code>js/jw-firebase-config.js</code> to save orders to Cloud Firestore.</p>'
+          : ''
+      }
+
+      <form id="checkout-form" class="checkout-form">
+        <div class="checkout-field">
+          <label for="co-fullname">Full Name</label>
+          <input id="co-fullname" class="checkout-input" type="text" autocomplete="name" maxlength="120" value="${defaultName}" required>
+        </div>
+
+        <div class="checkout-row">
+          <div class="checkout-field">
+            <label for="co-phone">Phone Number</label>
+            <input id="co-phone" class="checkout-input" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="+91 98765 43210" required>
+          </div>
+          <div class="checkout-field">
+            <label for="co-postal">PIN / Postal Code</label>
+            <input id="co-postal" class="checkout-input" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="20" required>
+          </div>
+        </div>
+
+        <div class="checkout-field">
+          <label for="co-street">Street Address</label>
+          <input id="co-street" class="checkout-input" type="text" autocomplete="street-address" maxlength="250" required>
+        </div>
+
+        <div class="checkout-row">
+          <div class="checkout-field">
+            <label for="co-city">City</label>
+            <input id="co-city" class="checkout-input" type="text" autocomplete="address-level2" maxlength="100" required>
+          </div>
+          <div class="checkout-field">
+            <label for="co-state">State</label>
+            <input id="co-state" class="checkout-input" type="text" autocomplete="address-level1" maxlength="100" required>
+          </div>
+        </div>
+
+        <p id="checkout-status" class="checkout-status" role="status" aria-live="polite"></p>
+
+        <button type="submit" id="checkout-submit-btn" class="btn btn-primary btn-full">
+          Place Order — ${formatMoney(subtotal)}
+        </button>
+      </form>
+    `;
+
+    const form = document.getElementById('checkout-form');
+    const statusEl = document.getElementById('checkout-status');
+    const submitBtn = document.getElementById('checkout-submit-btn');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+
+      const shippingAddress = {
+        fullName: document.getElementById('co-fullname').value.trim(),
+        phone: document.getElementById('co-phone').value.trim(),
+        street: document.getElementById('co-street').value.trim(),
+        city: document.getElementById('co-city').value.trim(),
+        state: document.getElementById('co-state').value.trim(),
+        postalCode: document.getElementById('co-postal').value.trim(),
+      };
+
+      if (!isConfigured || !user) {
+        state.cart = [];
+        persistCart();
+        updateBadges();
+        renderCart();
+        closeModal('checkout-dialog');
+        showToast('Preview order confirmed! Add Firebase keys to save real orders.');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Placing order...';
+      statusEl.textContent = '';
+
+      try {
+        const orderId = await fb.createOrder(user, { shippingAddress, items, subtotal });
         state.cart = [];
         saveJson(STORAGE_KEYS.cart, state.cart);
         updateBadges();
         renderCart();
-        closeModal('cart-dialog');
-        showToast('Order preview confirmed! Ready for payment gateway integration.');
-        break;
-    }
-  });
+
+        body.innerHTML = `
+          <div class="checkout-auth-gate">
+            <h2 class="qv-title" style="margin-top: 0;">Order Placed</h2>
+            <p>
+              Thank you, ${shippingAddress.fullName}! Your order <strong>#${orderId.slice(0, 8).toUpperCase()}</strong> has been saved to your J&amp;W account.
+            </p>
+            <div class="hero-cta-row" style="justify-content: center;">
+              <a href="login.html" class="btn btn-primary">View Order History</a>
+              <form method="dialog">
+                <button type="submit" class="btn btn-outline">Continue Shopping</button>
+              </form>
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        statusEl.textContent = fb.formatError(err);
+        submitBtn.disabled = false;
+        submitBtn.textContent = `Place Order — ${formatMoney(subtotal)}`;
+      }
+    });
+
+    openModal('checkout-dialog');
+  }
+
+  function bindFirebaseAuth() {
+    const fb = window.JWFirebase;
+    if (!fb) return;
+
+    fb.onAuthChange(async (user) => {
+      updateHeaderAccountUI(user);
+      if (!user || !fb.isConfigured()) return;
+
+      try {
+        const userDoc = await fb.ensureUserDoc(user, state.cart, state.wishlist);
+        if (Array.isArray(userDoc.cart)) {
+          state.cart = userDoc.cart;
+          saveJson(STORAGE_KEYS.cart, state.cart);
+        }
+        if (Array.isArray(userDoc.wishlist)) {
+          state.wishlist = userDoc.wishlist;
+          saveJson(STORAGE_KEYS.wishlist, state.wishlist);
+        }
+        updateBadges();
+        renderCatalog();
+        renderCart();
+        renderWishlist();
+      } catch (err) {
+        console.warn('Could not load user profile from Firestore:', err);
+      }
+    });
+  }
 
   document.addEventListener('DOMContentLoaded', () => {
     setupDialogLightDismissFallback();
@@ -649,6 +884,12 @@
     renderCart();
     renderWishlist();
     updateBadges();
+
+    if (window.JWFirebase) {
+      bindFirebaseAuth();
+    } else {
+      window.addEventListener('jw:firebase-ready', bindFirebaseAuth, { once: true });
+    }
 
     const sortSelect = document.getElementById('sort-select');
     if (sortSelect) {

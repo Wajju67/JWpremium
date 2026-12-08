@@ -1,0 +1,209 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model — J&W (Jackets & Watches) eCommerce Storefront
+// ============================================================================
+//
+// Collection: users
+// Document ID: {userId} (must match Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, must equal {userId})
+//   - displayName: string (required, <= 120 chars)
+//   - email: string (required, <= 200 chars, valid email format if non-empty)
+//   - cart: list (required, <= 50 items)
+//   - wishlist: list (required, <= 100 items)
+//   - createdAt: timestamp (required, immutable after creation)
+//   - updatedAt: timestamp (required)
+//
+// Collection: orders
+// Document ID: {orderId}
+// Fields:
+//   - userId: string (required, immutable, must equal request.auth.uid)
+//   - customerName: string (required, 1..120 chars)
+//   - customerEmail: string (required, 1..200 chars, valid email format)
+//   - shippingAddress: map (required, exact keys below):
+//       - fullName: string (required, 1..120 chars)
+//       - phone: string (required, 1..30 chars)
+//       - street: string (required, 1..250 chars)
+//       - city: string (required, 1..100 chars)
+//       - state: string (required, 1..100 chars)
+//       - postalCode: string (required, 1..20 chars)
+//   - items: list (required, 1..50 items)
+//   - subtotal: number (int or float, required, > 0)
+//   - currency: string (required, must equal 'INR')
+//   - status: string (required, must equal 'placed' on create)
+//   - createdAt: timestamp (required)
+//   Note: Client updates and deletes are completely denied on orders.
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    // Check if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path identified by userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify the document contains all required fields
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Verify the document contains only allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Verify that specified immutable fields were not altered during update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and length bounds
+    function isValidString(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate list type and size bounds
+    function isValidList(listVal, minSize, maxSize) {
+      return listVal is list &&
+             listVal.size() >= minSize &&
+             listVal.size() <= maxSize;
+    }
+
+    // ========================================================================
+    // Domain Validators (Used in BOTH create and update where applicable)
+    // ========================================================================
+
+    // Validate user profile, cart, and wishlist document schema & bounds
+    function isValidUser(data, userId) {
+      let allowedFields = [
+        'uid',
+        'displayName',
+        'email',
+        'cart',
+        'wishlist',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             data.uid is string &&
+             data.uid == userId &&
+             isValidString(data.displayName, 0, 120) &&
+             isValidString(data.email, 0, 200) &&
+             (data.email.size() == 0 || isValidEmail(data.email)) &&
+             isValidList(data.cart, 0, 50) &&
+             isValidList(data.wishlist, 0, 100) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // Validate shippingAddress map schema, types, and length bounds
+    function isValidShippingAddress(addr) {
+      let allowedKeys = [
+        'fullName',
+        'phone',
+        'street',
+        'city',
+        'state',
+        'postalCode'
+      ];
+      return addr is map &&
+             addr.keys().hasOnly(allowedKeys) &&
+             addr.keys().hasAll(allowedKeys) &&
+             isValidString(addr.fullName, 1, 120) &&
+             isValidString(addr.phone, 1, 30) &&
+             isValidString(addr.street, 1, 250) &&
+             isValidString(addr.city, 1, 100) &&
+             isValidString(addr.state, 1, 100) &&
+             isValidString(addr.postalCode, 1, 20);
+    }
+
+    // Validate order creation payload schema, business rules, and bounds
+    function isValidOrder(data) {
+      let allowedFields = [
+        'userId',
+        'customerName',
+        'customerEmail',
+        'shippingAddress',
+        'items',
+        'subtotal',
+        'currency',
+        'status',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             data.userId is string &&
+             data.userId == request.auth.uid &&
+             isValidString(data.customerName, 1, 120) &&
+             isValidString(data.customerEmail, 1, 200) &&
+             isValidEmail(data.customerEmail) &&
+             isValidShippingAddress(data.shippingAddress) &&
+             isValidList(data.items, 1, 50) &&
+             (data.subtotal is int || data.subtotal is float) &&
+             data.subtotal > 0 &&
+             data.currency is string &&
+             data.currency == 'INR' &&
+             data.status is string &&
+             data.status == 'placed' &&
+             data.createdAt is timestamp;
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // User profiles, saved bags, and wishlists (contains PII: email)
+    // Strictly private to the authenticated owner.
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidUser(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidUser(request.resource.data, userId) &&
+                       areImmutableFieldsUnchanged(['uid', 'createdAt']);
+
+      allow delete: if isOwner(userId);
+    }
+
+    // Customer orders (contains PII: customerEmail, shippingAddress)
+    // Owners can read their own orders and place new 'placed' orders.
+    // Client updates and deletes are strictly forbidden to preserve order integrity.
+    match /orders/{orderId} {
+      allow read: if isAuthenticated() &&
+                     resource.data.userId == request.auth.uid;
+
+      allow create: if isAuthenticated() &&
+                       isValidOrder(request.resource.data);
+
+      allow update, delete: if false;
+    }
+
+    // ========================================================================
+    // Default Deny Fallback
+    // ========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

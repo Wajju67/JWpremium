@@ -52,12 +52,12 @@
         </a>
 
         <div class="header-actions">
-          <a class="icon-btn login-account-link" href="login.html" aria-label="Sign in to your account">
+          <a id="account-nav-link" class="icon-btn login-account-link" href="login.html" aria-label="Sign in to your account">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <circle cx="12" cy="8" r="4"></circle>
               <path d="M5 21a7 7 0 0 1 14 0"></path>
             </svg>
-            <span class="btn-label">Sign in</span>
+            <span id="account-nav-label" class="btn-label">Sign in</span>
           </a>
           <button
             type="button"
@@ -455,10 +455,23 @@
             <span>Subtotal</span>
             <span id="cart-subtotal">₹0</span>
           </div>
-          <button type="button" class="btn btn-primary btn-full" data-action="checkout-demo">
+          <button type="button" class="btn btn-primary btn-full" data-action="open-checkout">
             Proceed to Checkout
           </button>
         </div>
+      </div>
+    </dialog>
+
+    <!-- Checkout Modal -->
+    <dialog id="checkout-dialog" class="modal-dialog modal-dialog--narrow" closedby="any" aria-labelledby="checkout-dialog-title">
+      <div class="dialog-shell">
+        <div class="dialog-header">
+          <h1 id="checkout-dialog-title">Checkout</h1>
+          <form method="dialog">
+            <button type="submit" class="dialog-close" aria-label="Close checkout">&times;</button>
+          </form>
+        </div>
+        <div id="checkout-body" class="dialog-body"></div>
       </div>
     </dialog>
 
@@ -519,7 +532,7 @@
             <li><a href="#pairings" data-action="close-mobile-link">Signature Pairings</a></li>
             <li><a href="#about" data-action="close-mobile-link">Our Craft</a></li>
             <li><a href="#contact" data-action="close-mobile-link">Contact</a></li>
-            <li><a href="login.html">Sign in</a></li>
+            <li><a id="mobile-account-link" href="login.html">Sign in</a></li>
           </ul>
         </nav>
       </div>
@@ -528,6 +541,8 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <script src="js/jw-products.js"></script>
+    <script src="js/jw-firebase-config.js"></script>
+    <script type="module" src="js/jw-firebase.js"></script>
     <script src="js/jw-app.js"></script>
   </body>
 </html>
