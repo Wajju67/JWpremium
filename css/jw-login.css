@@ -57,8 +57,8 @@
   flex-direction: column;
   justify-content: space-between;
   padding: clamp(34px, 5vw, 64px);
-  background: var(--ink-primary);
-  color: var(--bg-white);
+  background: var(--dark-panel-bg);
+  color: var(--dark-panel-ink);
 }
 
 .login-aside .section-kicker {
@@ -163,7 +163,7 @@
 
 .login-preview-notice code {
   font-size: 11px;
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--bg-surface);
   padding: 1px 5px;
   border-radius: 3px;
 }
@@ -268,7 +268,7 @@
 }
 
 .login-status.is-error {
-  color: #a62b2b;
+  color: var(--status-danger-ink);
 }
 
 .login-footnote {

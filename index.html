@@ -3,6 +3,13 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <script>
+      try {
+        const s = localStorage.getItem('color-scheme');
+        if (s === 'light' || s === 'dark') document.querySelector('meta[name="color-scheme"]').content = s;
+      } catch {}
+    </script>
     <title>J&amp;W — Tailored Jackets &amp; Precision Watches</title>
     <meta
       name="description"
@@ -52,6 +59,18 @@
         </a>
 
         <div class="header-actions">
+          <button type="button" class="icon-btn theme-toggle-btn" data-theme-toggle>
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <span class="theme-label-dark sr-only">Switch to dark mode</span>
+            <span class="theme-label-light sr-only">Switch to light mode</span>
+          </button>
+
           <a id="account-nav-link" class="icon-btn login-account-link" href="login.html" aria-label="Sign in to your account">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <circle cx="12" cy="8" r="4"></circle>
@@ -540,6 +559,7 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+    <script src="js/jw-theme.js"></script>
     <script src="js/jw-products.js"></script>
     <script src="js/jw-firebase-config.js"></script>
     <script type="module" src="js/jw-firebase.js"></script>

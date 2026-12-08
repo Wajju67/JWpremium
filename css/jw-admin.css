@@ -385,18 +385,18 @@ dialog::backdrop {
 }
 
 .admin-inline-select[data-stock="in_stock"] {
-  border-color: rgba(34, 118, 69, 0.45);
-  color: #1f6a40;
+  border-color: light-dark(rgba(34, 118, 69, 0.45), rgba(122, 224, 161, 0.45));
+  color: var(--status-success-ink);
 }
 
 .admin-inline-select[data-stock="low_stock"] {
-  border-color: rgba(176, 108, 22, 0.5);
-  color: #9c5b0b;
+  border-color: light-dark(rgba(176, 108, 22, 0.5), rgba(243, 186, 109, 0.5));
+  color: var(--status-warn-ink);
 }
 
 .admin-inline-select[data-stock="out_of_stock"] {
-  border-color: rgba(180, 48, 48, 0.45);
-  color: #a32828;
+  border-color: light-dark(rgba(180, 48, 48, 0.45), rgba(244, 140, 140, 0.45));
+  color: var(--status-danger-ink);
 }
 
 .admin-row-actions {
@@ -408,8 +408,8 @@ dialog::backdrop {
 .admin-btn-danger-outline {
   padding: 8px 14px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(180, 48, 48, 0.35);
-  color: #a32828;
+  border: 1px solid light-dark(rgba(180, 48, 48, 0.35), rgba(244, 140, 140, 0.4));
+  color: var(--status-danger-ink);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -419,12 +419,12 @@ dialog::backdrop {
 
 .admin-btn-danger-outline:hover {
   background: #a32828;
-  color: var(--bg-white);
+  color: #ffffff;
 }
 
 .btn-danger {
   background: #a32828;
-  color: var(--bg-white);
+  color: #ffffff;
 }
 
 .btn-danger:hover {
@@ -727,28 +727,28 @@ dialog::backdrop {
 }
 
 .admin-inline-select[data-order-status="placed"] {
-  border-color: rgba(154, 107, 66, 0.55);
-  color: #7c5432;
+  border-color: light-dark(rgba(154, 107, 66, 0.55), rgba(223, 177, 133, 0.5));
+  color: var(--accent-hover);
 }
 
 .admin-inline-select[data-order-status="processing"] {
-  border-color: rgba(34, 96, 168, 0.45);
-  color: #1f5494;
+  border-color: light-dark(rgba(34, 96, 168, 0.45), rgba(126, 182, 247, 0.45));
+  color: light-dark(#1f5494, #84bbf8);
 }
 
 .admin-inline-select[data-order-status="shipped"] {
-  border-color: rgba(110, 62, 168, 0.45);
-  color: #5e3196;
+  border-color: light-dark(rgba(110, 62, 168, 0.45), rgba(197, 157, 247, 0.45));
+  color: light-dark(#5e3196, #c9a4fa);
 }
 
 .admin-inline-select[data-order-status="delivered"] {
-  border-color: rgba(34, 118, 69, 0.45);
-  color: #1f6a40;
+  border-color: light-dark(rgba(34, 118, 69, 0.45), rgba(122, 224, 161, 0.45));
+  color: var(--status-success-ink);
 }
 
 .admin-inline-select[data-order-status="cancelled"] {
-  border-color: rgba(180, 48, 48, 0.45);
-  color: #a32828;
+  border-color: light-dark(rgba(180, 48, 48, 0.45), rgba(244, 140, 140, 0.45));
+  color: var(--status-danger-ink);
 }
 
 .order-detail-sections {
