@@ -3,6 +3,7 @@
 ## 1. How to Preview Your Website
 - Double-click **`index.html`** in this folder to open it in your browser (Chrome, Firefox, Safari, or Edge).
 - Everything works out of the box: category filters (`All`, `Jackets`, `Watches`), price sorting, product Quick View with sizes/straps, Search, Wishlist, and the Shopping Bag drawer.
+- The **Sign in** page is a front-end preview only; authentication is not connected.
 
 ---
 
