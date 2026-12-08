@@ -16,11 +16,13 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   collection,
   addDoc,
   query,
   where,
   getDocs,
+  onSnapshot,
   serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
@@ -299,6 +301,240 @@ async function getUserOrders(uid) {
   return orders;
 }
 
+async function getAdminAccessStatus(uid) {
+  if (!configured || !db || !uid) {
+    return { isAdmin: false, reason: 'not-signed-in' };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'admins', uid));
+    if (snap.exists()) {
+      return { isAdmin: true, reason: 'ok' };
+    }
+    return { isAdmin: false, reason: 'missing-admin-doc' };
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
+      return { isAdmin: false, reason: 'rules-not-published' };
+    }
+    return {
+      isAdmin: false,
+      reason: 'error',
+      message: formatFirebaseError(err),
+    };
+  }
+}
+
+async function checkIsAdmin(uid) {
+  const result = await getAdminAccessStatus(uid);
+  return result.isAdmin;
+}
+
+function normalizeStockStatus(status, stockCount) {
+  if (status === 'out_of_stock' || status === 'low_stock' || status === 'in_stock') {
+    return status;
+  }
+  if (typeof stockCount === 'number' && stockCount <= 0) {
+    return 'out_of_stock';
+  }
+  return 'in_stock';
+}
+
+function sanitizeProductPayload(input, docId) {
+  const category = input.category === 'watches' ? 'watches' : 'jackets';
+  const categoryLabel =
+    clampString(input.categoryLabel, 40) || (category === 'watches' ? 'Watch' : 'Jacket');
+  const parsedPrice = Number(input.price);
+  const price = Number.isFinite(parsedPrice)
+    ? Math.min(10000000, Math.max(0, Math.round(parsedPrice * 100) / 100))
+    : 0;
+  const parsedCount = Number(input.stockCount);
+  const stockCount = Number.isFinite(parsedCount)
+    ? Math.min(100000, Math.max(0, Math.floor(parsedCount)))
+    : 12;
+  const stockStatus = normalizeStockStatus(input.stockStatus, stockCount);
+
+  const variantsRaw = Array.isArray(input.variants)
+    ? input.variants
+    : String(input.variants || '')
+        .split(',')
+        .map((v) => v.trim());
+  const variants = variantsRaw
+    .map((v) => clampString(v, 60))
+    .filter(Boolean)
+    .slice(0, 20);
+  if (variants.length === 0) {
+    variants.push(category === 'watches' ? 'Standard Strap' : 'Standard');
+  }
+
+  const highlightsRaw = Array.isArray(input.highlights)
+    ? input.highlights
+    : String(input.highlights || '')
+        .split('\n')
+        .map((h) => h.trim());
+  const highlights = highlightsRaw
+    .map((h) => clampString(h, 200))
+    .filter(Boolean)
+    .slice(0, 15);
+
+  const parsedSort = Number(input.sortOrder);
+  const sortOrder = Number.isFinite(parsedSort)
+    ? Math.min(100000, Math.max(0, Math.floor(parsedSort)))
+    : 0;
+
+  return {
+    id: clampString(docId || input.id, 80),
+    category,
+    categoryLabel,
+    badge: clampString(input.badge || '', 40),
+    name: clampString(input.name, 120),
+    subtitle: clampString(input.subtitle || '', 180),
+    price,
+    stockStatus,
+    stockCount,
+    image: clampString(input.image || 'images/jw-jacket-1.jpg', 500),
+    variants,
+    variantLabel:
+      clampString(input.variantLabel, 60) ||
+      (category === 'watches' ? 'Select Strap' : 'Select Size'),
+    description: clampString(input.description || '', 1500),
+    highlights,
+    sortOrder,
+  };
+}
+
+function mapProductSnapshot(snapshot) {
+  const items = [];
+  snapshot.forEach((docSnap) => {
+    const data = docSnap.data() || {};
+    const createdMillis =
+      data.createdAt && typeof data.createdAt.toMillis === 'function'
+        ? data.createdAt.toMillis()
+        : 0;
+    items.push({
+      ...data,
+      id: data.id || docSnap.id,
+      stockStatus: normalizeStockStatus(data.stockStatus, data.stockCount),
+      stockCount: typeof data.stockCount === 'number' ? data.stockCount : 12,
+      sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+      createdMillis,
+    });
+  });
+  items.sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return b.createdMillis - a.createdMillis;
+  });
+  return items;
+}
+
+async function getCatalogProducts() {
+  requireConfigured();
+  const snapshot = await getDocs(collection(db, 'products'));
+  return mapProductSnapshot(snapshot);
+}
+
+function subscribeCatalogProducts(onData, onError) {
+  requireConfigured();
+  return onSnapshot(
+    collection(db, 'products'),
+    (snapshot) => {
+      onData(mapProductSnapshot(snapshot));
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+async function upsertProduct(productInput, isNew = false) {
+  requireConfigured();
+  const docId = clampString(productInput.id, 80);
+  if (!docId) throw new Error('Product ID is required.');
+
+  const clean = sanitizeProductPayload(productInput, docId);
+  const productRef = doc(db, 'products', docId);
+
+  if (isNew) {
+    await setDoc(productRef, {
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    const { id: _immutableId, ...updatable } = clean;
+    await updateDoc(productRef, {
+      ...updatable,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return clean;
+}
+
+async function updateProductFields(productId, patch) {
+  requireConfigured();
+  const cleanId = clampString(productId, 80);
+  if (!cleanId) throw new Error('Product ID is required.');
+
+  const updatePayload = { updatedAt: serverTimestamp() };
+  if ('price' in patch) {
+    const parsedPrice = Number(patch.price);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      throw new Error('Price must be 0 or greater.');
+    }
+    updatePayload.price = Math.min(10000000, Math.round(parsedPrice * 100) / 100);
+  }
+  if ('stockCount' in patch) {
+    const parsedCount = Number(patch.stockCount);
+    if (!Number.isFinite(parsedCount) || parsedCount < 0) {
+      throw new Error('Stock quantity must be 0 or greater.');
+    }
+    updatePayload.stockCount = Math.min(100000, Math.floor(parsedCount));
+  }
+  if ('stockStatus' in patch) {
+    updatePayload.stockStatus = normalizeStockStatus(patch.stockStatus, updatePayload.stockCount);
+  }
+
+  await updateDoc(doc(db, 'products', cleanId), updatePayload);
+}
+
+async function deleteProduct(productId) {
+  requireConfigured();
+  const cleanId = clampString(productId, 80);
+  if (!cleanId) throw new Error('Product ID is required.');
+  await deleteDoc(doc(db, 'products', cleanId));
+}
+
+async function seedDefaultProducts(defaultProducts) {
+  requireConfigured();
+  if (!Array.isArray(defaultProducts) || defaultProducts.length === 0) return 0;
+
+  let imported = 0;
+  for (let i = 0; i < defaultProducts.length; i += 1) {
+    const item = defaultProducts[i];
+    const cleanId = clampString(item.id, 80);
+    if (!cleanId) continue;
+
+    const ref = doc(db, 'products', cleanId);
+    const existing = await getDoc(ref);
+    if (existing.exists()) continue;
+
+    const clean = sanitizeProductPayload(
+      {
+        ...item,
+        stockStatus: item.stockStatus || 'in_stock',
+        stockCount: typeof item.stockCount === 'number' ? item.stockCount : 12,
+        sortOrder: i + 1,
+      },
+      cleanId
+    );
+    await setDoc(ref, {
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    imported += 1;
+  }
+  return imported;
+}
+
 function onAuthReady(callback) {
   authListeners.add(callback);
   if (authResolved) {
@@ -321,6 +557,14 @@ window.JWFirebase = {
   saveUserWishlist,
   createOrder,
   getUserOrders,
+  checkIsAdmin,
+  getAdminAccessStatus,
+  getCatalogProducts,
+  subscribeCatalogProducts,
+  upsertProduct,
+  updateProductFields,
+  deleteProduct,
+  seedDefaultProducts,
   formatError: formatFirebaseError,
 };
 

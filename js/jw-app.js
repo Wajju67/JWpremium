@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const PRODUCTS = window.JW_PRODUCTS || [];
+  let PRODUCTS = window.JW_PRODUCTS || [];
   const PAIRINGS = window.JW_PAIRINGS || [];
   const FREE_SHIPPING_THRESHOLD = 250;
 
@@ -19,6 +19,38 @@
     selectedVariant: null,
     toastTimer: null,
   };
+
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getStockInfo(product) {
+    if (!product) {
+      return { status: 'out_of_stock', isOutOfStock: true, isLowStock: false, label: 'Out of Stock' };
+    }
+    const rawStatus = product.stockStatus;
+    const count = typeof product.stockCount === 'number' ? product.stockCount : null;
+    const status =
+      rawStatus === 'out_of_stock' || rawStatus === 'low_stock' || rawStatus === 'in_stock'
+        ? rawStatus
+        : count !== null && count <= 0
+          ? 'out_of_stock'
+          : 'in_stock';
+
+    if (status === 'out_of_stock' || (count !== null && count <= 0 && status !== 'in_stock')) {
+      return { status: 'out_of_stock', isOutOfStock: true, isLowStock: false, label: 'Out of Stock' };
+    }
+    if (status === 'low_stock') {
+      const label = count !== null && count > 0 ? `Only ${count} left` : 'Low Stock';
+      return { status: 'low_stock', isOutOfStock: false, isLowStock: true, label };
+    }
+    return { status: 'in_stock', isOutOfStock: false, isLowStock: false, label: 'In Stock' };
+  }
 
   function loadJson(key, fallback) {
     try {
@@ -130,25 +162,37 @@
 
     for (const product of items) {
       const isSaved = state.wishlist.includes(product.id);
+      const stock = getStockInfo(product);
       const card = document.createElement('article');
-      card.className = 'product-card';
+      card.className = `product-card ${stock.isOutOfStock ? 'is-out-of-stock' : ''}`;
+
+      const badgeMarkup = stock.isOutOfStock
+        ? '<span class="product-badge product-badge--soldout">Out of Stock</span>'
+        : stock.isLowStock
+          ? `<span class="product-badge product-badge--low">${escapeHtml(stock.label)}</span>`
+          : product.badge
+            ? `<span class="product-badge">${escapeHtml(product.badge)}</span>`
+            : '';
+
+      const safeId = escapeHtml(product.id);
+      const safeName = escapeHtml(product.name);
 
       card.innerHTML = `
         <div class="product-media">
           <img
-            src="${product.image}"
-            alt="${product.name}"
+            src="${escapeHtml(product.image)}"
+            alt="${safeName}"
             width="600"
             height="800"
             loading="lazy"
           >
-          ${product.badge ? `<span class="product-badge">${product.badge}</span>` : ''}
+          ${badgeMarkup}
           <button
             type="button"
             class="wishlist-toggle ${isSaved ? 'is-saved' : ''}"
             data-action="toggle-wishlist"
-            data-id="${product.id}"
-            aria-label="${isSaved ? 'Remove from wishlist' : 'Save to wishlist'}: ${product.name}"
+            data-id="${safeId}"
+            aria-label="${isSaved ? 'Remove from wishlist' : 'Save to wishlist'}: ${safeName}"
             aria-pressed="${isSaved}"
           >
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -156,24 +200,30 @@
             </svg>
           </button>
           <div class="product-hover-actions">
-            <button type="button" class="action-add" data-action="quick-add" data-id="${product.id}">
-              Add to Bag
+            <button
+              type="button"
+              class="action-add"
+              data-action="quick-add"
+              data-id="${safeId}"
+              ${stock.isOutOfStock ? 'disabled' : ''}
+            >
+              ${stock.isOutOfStock ? 'Out of Stock' : 'Add to Bag'}
             </button>
-            <button type="button" class="action-view" data-action="quick-view" data-id="${product.id}">
+            <button type="button" class="action-view" data-action="quick-view" data-id="${safeId}">
               Quick View
             </button>
           </div>
         </div>
         <div class="product-meta">
-          <span class="product-category">${product.categoryLabel}</span>
+          <span class="product-category">${escapeHtml(product.categoryLabel)}</span>
           <span class="product-price">${formatMoney(product.price)}</span>
         </div>
         <h3 class="product-title">
-          <button type="button" data-action="quick-view" data-id="${product.id}">
-            ${product.name}
+          <button type="button" data-action="quick-view" data-id="${safeId}">
+            ${safeName}
           </button>
         </h3>
-        <p class="product-spec">${product.subtitle}</p>
+        <p class="product-spec">${escapeHtml(product.subtitle || '')}</p>
       `;
 
       grid.appendChild(card);
@@ -203,14 +253,14 @@
           ${items
             .map(
               (item) =>
-                `<img src="${item.image}" alt="${item.name}" width="300" height="400" loading="lazy">`
+                `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" width="300" height="400" loading="lazy">`
             )
             .join('')}
         </div>
         <div class="pairing-info">
-          <span class="section-kicker">${pairing.tag}</span>
-          <h3>${pairing.title}</h3>
-          <p>${pairing.description}</p>
+          <span class="section-kicker">${escapeHtml(pairing.tag)}</span>
+          <h3>${escapeHtml(pairing.title)}</h3>
+          <p>${escapeHtml(pairing.description)}</p>
           <div class="pairing-price">
             <strong>${formatMoney(pairing.bundlePrice)}</strong>
             <s>${formatMoney(pairing.originalPrice)}</s>
@@ -219,7 +269,7 @@
             type="button"
             class="btn btn-primary btn-sm"
             data-action="add-pairing"
-            data-pairing-id="${pairing.id}"
+            data-pairing-id="${escapeHtml(pairing.id)}"
           >
             Add Pairing to Bag
           </button>
@@ -236,7 +286,13 @@
     const product = getProductById(productId);
     if (!product) return;
 
-    const chosenVariant = variant || product.variants[0] || 'Standard';
+    if (getStockInfo(product).isOutOfStock) {
+      showToast(`"${product.name}" is currently out of stock.`);
+      return;
+    }
+
+    const variants = Array.isArray(product.variants) ? product.variants : [];
+    const chosenVariant = variant || variants[0] || 'Standard';
     const existing = state.cart.find(
       (entry) => entry.id === productId && entry.variant === chosenVariant
     );
@@ -413,53 +469,72 @@
     const product = getProductById(productId);
     if (!product) return;
 
+    const variants = Array.isArray(product.variants) && product.variants.length > 0
+      ? product.variants
+      : ['Standard'];
+    const highlights = Array.isArray(product.highlights) ? product.highlights : [];
+    const stock = getStockInfo(product);
+
     state.quickViewProductId = product.id;
-    state.selectedVariant = product.variants[0] || 'Standard';
+    state.selectedVariant = variants[0];
 
     const body = document.getElementById('quick-view-body');
     if (!body) return;
 
     const isSaved = state.wishlist.includes(product.id);
+    const safeId = escapeHtml(product.id);
+    const safeName = escapeHtml(product.name);
+    const safeVariantLabel = escapeHtml(product.variantLabel || 'Select Option');
 
     body.innerHTML = `
       <div class="quick-view-grid">
         <div class="quick-view-media">
-          <img src="${product.image}" alt="${product.name}" width="600" height="800">
+          <img src="${escapeHtml(product.image)}" alt="${safeName}" width="600" height="800">
         </div>
         <div>
-          <span class="product-category">${product.categoryLabel}</span>
-          <h2 class="qv-title">${product.name}</h2>
+          <div class="qv-meta-row">
+            <span class="product-category">${escapeHtml(product.categoryLabel)}</span>
+            <span class="qv-stock-pill" data-stock="${escapeHtml(stock.status)}">${escapeHtml(stock.label)}</span>
+          </div>
+          <h2 class="qv-title">${safeName}</h2>
           <div class="qv-price">${formatMoney(product.price)}</div>
-          <p class="qv-desc">${product.description}</p>
+          <p class="qv-desc">${escapeHtml(product.description || '')}</p>
 
-          <span class="variant-label">${product.variantLabel}</span>
-          <div class="variant-pills" role="group" aria-label="${product.variantLabel}">
-            ${product.variants
+          <span class="variant-label">${safeVariantLabel}</span>
+          <div class="variant-pills" role="group" aria-label="${safeVariantLabel}">
+            ${variants
               .map(
                 (v, i) => `
               <button
                 type="button"
                 class="variant-pill ${i === 0 ? 'is-selected' : ''}"
                 data-action="select-variant"
-                data-variant="${v}"
-              >${v}</button>
+                data-variant="${escapeHtml(v)}"
+              >${escapeHtml(v)}</button>
             `
               )
               .join('')}
           </div>
 
           <div class="hero-cta-row">
-            <button type="button" class="btn btn-primary" data-action="qv-add-to-bag">
-              Add to Bag — ${formatMoney(product.price)}
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-action="qv-add-to-bag"
+              ${stock.isOutOfStock ? 'disabled' : ''}
+            >
+              ${stock.isOutOfStock ? 'Out of Stock' : `Add to Bag — ${formatMoney(product.price)}`}
             </button>
-            <button type="button" class="btn btn-outline" data-action="toggle-wishlist" data-id="${product.id}">
+            <button type="button" class="btn btn-outline" data-action="toggle-wishlist" data-id="${safeId}">
               ${isSaved ? 'Saved' : 'Save'}
             </button>
           </div>
 
-          <ul class="qv-highlights">
-            ${product.highlights.map((h) => `<li>• ${h}</li>`).join('')}
-          </ul>
+          ${
+            highlights.length > 0
+              ? `<ul class="qv-highlights">${highlights.map((h) => `<li>• ${escapeHtml(h)}</li>`).join('')}</ul>`
+              : ''
+          }
         </div>
       </div>
     `;
@@ -488,21 +563,24 @@
       const product = getProductById(id);
       if (!product) continue;
 
+      const stock = getStockInfo(product);
+      const safeId = escapeHtml(product.id);
+      const safeName = escapeHtml(product.name);
       const row = document.createElement('div');
       row.className = 'cart-item';
       row.innerHTML = `
-        <img src="${product.image}" alt="${product.name}" width="76" height="98">
+        <img src="${escapeHtml(product.image)}" alt="${safeName}" width="76" height="98">
         <div>
           <div class="cart-item-head">
-            <span class="cart-item-title">${product.name}</span>
+            <span class="cart-item-title">${safeName}</span>
             <span>${formatMoney(product.price)}</span>
           </div>
-          <p class="cart-item-variant">${product.subtitle}</p>
+          <p class="cart-item-variant">${escapeHtml(product.subtitle || '')}</p>
           <div class="cart-item-controls">
-            <button type="button" class="btn btn-primary btn-sm" data-action="move-to-bag" data-id="${product.id}">
-              Move to Bag
+            <button type="button" class="btn btn-primary btn-sm" data-action="move-to-bag" data-id="${safeId}" ${stock.isOutOfStock ? 'disabled' : ''}>
+              ${stock.isOutOfStock ? 'Out of Stock' : 'Move to Bag'}
             </button>
-            <button type="button" class="remove-btn" data-action="toggle-wishlist" data-id="${product.id}">
+            <button type="button" class="remove-btn" data-action="toggle-wishlist" data-id="${safeId}">
               Remove
             </button>
           </div>
@@ -523,31 +601,33 @@
     const matches = term
       ? PRODUCTS.filter(
           (p) =>
-            p.name.toLowerCase().includes(term) ||
-            p.categoryLabel.toLowerCase().includes(term) ||
-            p.subtitle.toLowerCase().includes(term) ||
-            p.description.toLowerCase().includes(term)
+            (p.name || '').toLowerCase().includes(term) ||
+            (p.categoryLabel || '').toLowerCase().includes(term) ||
+            (p.subtitle || '').toLowerCase().includes(term) ||
+            (p.description || '').toLowerCase().includes(term)
         )
       : PRODUCTS.slice(0, 4);
 
     if (matches.length === 0) {
-      container.innerHTML = `<p class="empty-state">No jackets or watches matched "${query}".</p>`;
+      container.innerHTML = `<p class="empty-state">No jackets or watches matched "${escapeHtml(query)}".</p>`;
       return;
     }
 
     container.innerHTML = matches
-      .map(
-        (p) => `
-      <button type="button" class="search-hit" data-action="search-pick" data-id="${p.id}">
-        <img src="${p.image}" alt="${p.name}" width="56" height="72">
+      .map((p) => {
+        const stock = getStockInfo(p);
+        const stockNote = stock.isOutOfStock ? ' · Out of Stock' : stock.isLowStock ? ` · ${stock.label}` : '';
+        return `
+      <button type="button" class="search-hit" data-action="search-pick" data-id="${escapeHtml(p.id)}">
+        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" width="56" height="72">
         <div>
-          <strong>${p.name}</strong>
-          <div class="product-spec">${p.categoryLabel} · ${p.subtitle}</div>
+          <strong>${escapeHtml(p.name)}</strong>
+          <div class="product-spec">${escapeHtml(p.categoryLabel)} · ${escapeHtml(p.subtitle || '')}${escapeHtml(stockNote)}</div>
         </div>
         <strong>${formatMoney(p.price)}</strong>
       </button>
-    `
-      )
+    `;
+      })
       .join('');
   }
 
@@ -852,6 +932,24 @@
   function bindFirebaseAuth() {
     const fb = window.JWFirebase;
     if (!fb) return;
+
+    if (fb.isConfigured() && typeof fb.subscribeCatalogProducts === 'function') {
+      fb.subscribeCatalogProducts(
+        (cloudProducts) => {
+          if (Array.isArray(cloudProducts) && cloudProducts.length > 0) {
+            PRODUCTS = cloudProducts;
+            renderCatalog();
+            renderPairings();
+            renderCart();
+            renderWishlist();
+            updateBadges();
+          }
+        },
+        (err) => {
+          console.warn('Could not load live catalog from Firestore:', err);
+        }
+      );
+    }
 
     fb.onAuthChange(async (user) => {
       updateHeaderAccountUI(user);

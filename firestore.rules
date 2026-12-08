@@ -4,6 +4,34 @@ rules_version = '2';
 // Assumed Data Model — J&W (Jackets & Watches) eCommerce Storefront
 // ============================================================================
 //
+// Collection: admins
+// Document ID: {uid} (must match Firebase Auth UID of an admin user)
+// Fields:
+//   - Provisioned exclusively via Firebase Console or Admin SDK.
+//   - Client create/update/delete are strictly denied.
+//   - Authenticated users may `get` only their own admins/{uid} doc.
+//
+// Collection: products
+// Document ID: {productId}
+// Fields:
+//   - id: string (required, immutable, 1..80 chars, must equal {productId})
+//   - category: string (required, 'jackets' or 'watches')
+//   - categoryLabel: string (required, 1..40 chars)
+//   - badge: string (required, 0..40 chars)
+//   - name: string (required, 1..120 chars)
+//   - subtitle: string (required, 0..180 chars)
+//   - price: number (int or float, required, 0..10000000)
+//   - stockStatus: string (required, 'in_stock' | 'low_stock' | 'out_of_stock')
+//   - stockCount: int (required, 0..100000)
+//   - image: string (required, 1..500 chars)
+//   - variants: list (required, 1..20 items)
+//   - variantLabel: string (required, 1..60 chars)
+//   - description: string (required, 0..1500 chars)
+//   - highlights: list (required, 0..15 items)
+//   - sortOrder: int (required, 0..100000)
+//   - createdAt: timestamp (required, immutable after creation)
+//   - updatedAt: timestamp (required)
+//
 // Collection: users
 // Document ID: {userId} (must match Firebase Auth UID)
 // Fields:
@@ -52,6 +80,12 @@ service cloud.firestore {
     // Check if the authenticated user owns the path identified by userId
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user has a provisioned admin document
+    function isAdmin() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     // Verify the document contains all required fields
@@ -167,9 +201,83 @@ service cloud.firestore {
              data.createdAt is timestamp;
     }
 
+    // Validate product catalog & inventory document schema, types, and bounds
+    function isValidProduct(data, productId) {
+      let allowedFields = [
+        'id',
+        'category',
+        'categoryLabel',
+        'badge',
+        'name',
+        'subtitle',
+        'price',
+        'stockStatus',
+        'stockCount',
+        'image',
+        'variants',
+        'variantLabel',
+        'description',
+        'highlights',
+        'sortOrder',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == productId &&
+             data.category is string &&
+             data.category in ['jackets', 'watches'] &&
+             isValidString(data.categoryLabel, 1, 40) &&
+             isValidString(data.badge, 0, 40) &&
+             isValidString(data.name, 1, 120) &&
+             isValidString(data.subtitle, 0, 180) &&
+             (data.price is int || data.price is float) &&
+             data.price >= 0 &&
+             data.price <= 10000000 &&
+             data.stockStatus is string &&
+             data.stockStatus in ['in_stock', 'low_stock', 'out_of_stock'] &&
+             data.stockCount is int &&
+             data.stockCount >= 0 &&
+             data.stockCount <= 100000 &&
+             isValidString(data.image, 1, 500) &&
+             isValidList(data.variants, 1, 20) &&
+             isValidString(data.variantLabel, 1, 60) &&
+             isValidString(data.description, 0, 1500) &&
+             isValidList(data.highlights, 0, 15) &&
+             data.sortOrder is int &&
+             data.sortOrder >= 0 &&
+             data.sortOrder <= 100000 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
     // ========================================================================
     // Collection Rules
     // ========================================================================
+
+    // Admin registry (provisioned exclusively via Firebase Console / Admin SDK)
+    // Signed-in users may only check whether their own UID has an admin document.
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Public storefront product catalog & inventory
+    // Readable by all visitors; writable exclusively by verified admins.
+    match /products/{productId} {
+      allow read: if true;
+
+      allow create: if isAdmin() &&
+                       isValidProduct(request.resource.data, productId);
+
+      allow update: if isAdmin() &&
+                       isValidProduct(request.resource.data, productId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+      allow delete: if isAdmin();
+    }
 
     // User profiles, saved bags, and wishlists (contains PII: email)
     // Strictly private to the authenticated owner.

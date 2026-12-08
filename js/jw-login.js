@@ -136,6 +136,18 @@
     }
   }
 
+  async function updateAdminLinkVisibility(user) {
+    const adminLink = document.getElementById('admin-dashboard-link');
+    if (!adminLink) return;
+    adminLink.hidden = true;
+    const fb = window.JWFirebase;
+    if (!user || !fb || typeof fb.checkIsAdmin !== 'function') return;
+    const isAdmin = await fb.checkIsAdmin(user.uid);
+    if (fb.getCurrentUser()?.uid === user.uid) {
+      adminLink.hidden = !isAdmin;
+    }
+  }
+
   function renderAuthState(user) {
     if (user) {
       authView.hidden = true;
@@ -145,10 +157,12 @@
         'Your bag and wishlist stay synced automatically. Track every order below.';
       accountName.textContent = user.displayName || 'J&W Member';
       accountEmail.textContent = user.email || '';
+      updateAdminLinkVisibility(user);
       renderOrderHistory(user);
     } else {
       authView.hidden = false;
       accountView.hidden = true;
+      updateAdminLinkVisibility(null);
       asideHeading.textContent = 'Welcome back.';
       asideCopy.textContent =
         'Sync your shopping bag and wishlist across devices, and track your jacket and timepiece orders.';

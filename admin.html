@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta
+      name="description"
+      content="Admin-only inventory manager for J&W Jackets & Watches."
+    >
+    <title>Admin Inventory | J&amp;W Jackets &amp; Watches</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    >
+    <link rel="stylesheet" href="css/jw-style.css">
+    <link rel="stylesheet" href="css/jw-login.css">
+    <link rel="stylesheet" href="css/jw-admin.css">
+  </head>
+  <body>
+    <a href="#admin-main" class="skip-link visually-hidden">Skip to content</a>
+
+    <div class="announcement-bar">
+      J&amp;W Atelier Console · <span>Admin Only</span> · Live Cloud Firestore Inventory
+    </div>
+
+    <header class="site-header login-site-header">
+      <div class="container login-header-inner">
+        <a href="index.html" class="brand-logo" aria-label="J and W storefront">
+          <span class="brand-wordmark">J<span class="amp">&amp;</span>W</span>
+          <span class="brand-tagline">Admin Console</span>
+        </a>
+
+        <div class="admin-header-actions">
+          <span id="admin-user-pill" class="admin-user-pill" hidden></span>
+          <a class="login-return-link" href="index.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M19 12H5"></path>
+              <path d="m12 19-7-7 7-7"></path>
+            </svg>
+            View storefront
+          </a>
+          <button type="button" id="admin-header-signout" class="btn btn-outline btn-sm" hidden>
+            Sign Out
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="admin-main" tabindex="-1" class="admin-main">
+      <!-- Loading Gate -->
+      <section id="admin-loading-view" class="admin-gate-wrap">
+        <div class="admin-gate-card">
+          <span class="section-kicker">Verifying Access</span>
+          <h1 class="admin-gate-title">Checking Admin Session</h1>
+          <p class="admin-gate-copy">Connecting to Firebase Authentication and Cloud Firestore...</p>
+        </div>
+      </section>
+
+      <!-- Signed-Out Admin Login Gate -->
+      <section id="admin-login-view" class="admin-gate-wrap" hidden>
+        <div class="admin-gate-card">
+          <span class="section-kicker">Restricted Access</span>
+          <h1 class="admin-gate-title">Admin Sign In</h1>
+          <p class="admin-gate-copy">
+            Sign in with your authorized store administrator account to add, remove, or update products, prices, and stock availability.
+          </p>
+
+          <form id="admin-login-form" class="login-fields" novalidate>
+            <div class="login-field">
+              <label for="admin-login-email">Admin email</label>
+              <input
+                id="admin-login-email"
+                class="login-input"
+                type="email"
+                inputmode="email"
+                autocomplete="email"
+                placeholder="admin@example.com"
+                required
+              >
+            </div>
+
+            <div class="login-field">
+              <label for="admin-login-password">Password</label>
+              <input
+                id="admin-login-password"
+                class="login-input"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Enter your password"
+                minlength="6"
+                required
+              >
+            </div>
+
+            <button type="submit" id="admin-login-submit" class="btn btn-primary btn-full">
+              Sign In to Admin
+            </button>
+          </form>
+
+          <div class="auth-divider"><span>or</span></div>
+
+          <button type="button" id="admin-google-btn" class="btn btn-outline btn-full google-btn">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.39 3.62v3.01h3.87c2.26-2.08 3.58-5.15 3.58-8.84z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3.01c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.11A12 12 0 0 0 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.27V6.62H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.11z"/>
+              <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.11C6.22 6.88 8.87 4.77 12 4.77z"/>
+            </svg>
+            Continue with Google
+          </button>
+
+          <p id="admin-login-status" class="login-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- Signed-In Non-Admin Gate -->
+      <section id="admin-denied-view" class="admin-gate-wrap" hidden>
+        <div class="admin-gate-card admin-gate-card--wide">
+          <span class="section-kicker">Admin Access Required</span>
+          <h1 class="admin-gate-title">Account Not Authorized Yet</h1>
+          <p class="admin-gate-copy">
+            You are signed in as <strong id="denied-email"></strong>, but this account does not have an entry in the Firestore <code>admins</code> collection.
+          </p>
+
+          <div class="admin-uid-box">
+            <div>
+              <span class="admin-uid-label">Your Firebase User UID</span>
+              <code id="denied-uid" class="admin-uid-value"></code>
+            </div>
+            <button type="button" id="copy-uid-btn" class="btn btn-outline btn-sm">Copy UID</button>
+          </div>
+
+          <ol class="admin-setup-steps">
+            <li>Open <strong>Firebase Console → Build → Firestore Database</strong>.</li>
+            <li>Make sure your updated <strong><code>firestore.rules</code></strong> are published under the <strong>Rules</strong> tab.</li>
+            <li>Click <strong>Start collection</strong>, set Collection ID to <strong><code>admins</code></strong>, set Document ID to your copied UID above, and add field <code>role</code> (string) = <code>admin</code>.</li>
+            <li>Come back here and click <strong>Re-check Access</strong>.</li>
+          </ol>
+
+          <div class="admin-gate-actions">
+            <button type="button" id="recheck-admin-btn" class="btn btn-primary btn-sm">Re-check Access</button>
+            <button type="button" id="denied-signout-btn" class="btn btn-outline btn-sm">Sign Out</button>
+          </div>
+          <p id="denied-status" class="login-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- Verified Admin Dashboard -->
+      <section id="admin-dashboard-view" class="container admin-dashboard" hidden>
+        <div class="admin-hero-bar">
+          <div>
+            <span class="section-kicker">Catalog &amp; Inventory</span>
+            <h1 class="admin-page-title">Manage Store Items</h1>
+            <p class="admin-page-subtitle">
+              Add new jackets or watches, remove items, and update prices or stock availability in real time.
+            </p>
+          </div>
+          <div class="admin-primary-actions">
+            <button type="button" id="seed-catalog-btn" class="btn btn-outline btn-sm" hidden>
+              Import Starter 8 Items
+            </button>
+            <button type="button" id="add-product-btn" class="btn btn-primary">
+              + Add New Item
+            </button>
+          </div>
+        </div>
+
+        <!-- Seed Prompt Banner (shown only when Firestore products collection is empty) -->
+        <div id="admin-empty-cloud-banner" class="admin-banner" hidden>
+          <div>
+            <strong>Cloud catalog is currently empty.</strong>
+            <span>Import your 8 starter J&amp;W jackets and watches to Cloud Firestore so you can edit their prices and stock here, or add your first new item.</span>
+          </div>
+          <button type="button" id="seed-banner-btn" class="btn btn-primary btn-sm">
+            Import Starter 8 Items
+          </button>
+        </div>
+
+        <!-- Summary KPI Cards -->
+        <div class="admin-kpi-grid" aria-label="Inventory summary">
+          <article class="admin-kpi-card">
+            <span class="admin-kpi-label">Total Items</span>
+            <strong id="kpi-total" class="admin-kpi-value">0</strong>
+          </article>
+          <article class="admin-kpi-card">
+            <span class="admin-kpi-label">In Stock</span>
+            <strong id="kpi-instock" class="admin-kpi-value">0</strong>
+          </article>
+          <article class="admin-kpi-card">
+            <span class="admin-kpi-label">Low Stock</span>
+            <strong id="kpi-lowstock" class="admin-kpi-value">0</strong>
+          </article>
+          <article class="admin-kpi-card">
+            <span class="admin-kpi-label">Out of Stock</span>
+            <strong id="kpi-outstock" class="admin-kpi-value">0</strong>
+          </article>
+        </div>
+
+        <!-- Filter & Search Controls -->
+        <div class="admin-toolbar">
+          <div class="admin-search-wrap">
+            <label for="admin-search-input" class="visually-hidden">Search inventory</label>
+            <input
+              id="admin-search-input"
+              type="search"
+              class="admin-control-input"
+              placeholder="Search by item name, ID, or subtitle..."
+            >
+          </div>
+
+          <div class="admin-filter-group">
+            <div class="admin-select-wrap">
+              <label for="admin-category-filter" class="visually-hidden">Filter by category</label>
+              <select id="admin-category-filter" class="admin-control-select">
+                <option value="all">All Categories</option>
+                <option value="jackets">Jackets</option>
+                <option value="watches">Watches</option>
+              </select>
+            </div>
+
+            <div class="admin-select-wrap">
+              <label for="admin-stock-filter" class="visually-hidden">Filter by stock status</label>
+              <select id="admin-stock-filter" class="admin-control-select">
+                <option value="all">All Stock States</option>
+                <option value="in_stock">In Stock</option>
+                <option value="low_stock">Low Stock</option>
+                <option value="out_of_stock">Out of Stock</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Responsive Inventory Table -->
+        <div tabindex="0" role="region" aria-labelledby="inventory-table-caption" class="table-wrapper">
+          <table class="admin-table">
+            <caption id="inventory-table-caption" class="visually-hidden">
+              J&amp;W store products with inline price and stock controls
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Price (INR)</th>
+                <th scope="col">Availability</th>
+                <th scope="col">Stock Qty</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-table-body">
+              <tr>
+                <td colspan="5" class="admin-table-empty">Loading inventory...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- Add / Edit Product Modal -->
+    <dialog id="product-editor-dialog" class="modal-dialog" closedby="any" aria-labelledby="product-editor-title">
+      <div class="dialog-shell">
+        <div class="dialog-header">
+          <h1 id="product-editor-title">Add New Item</h1>
+          <form method="dialog">
+            <button type="submit" class="dialog-close" aria-label="Close item editor">&times;</button>
+          </form>
+        </div>
+
+        <form id="product-editor-form" class="dialog-body admin-editor-form" novalidate>
+          <input type="hidden" id="edit-mode" value="create">
+          <input type="hidden" id="edit-sort-order" value="0">
+
+          <div class="admin-form-grid">
+            <div class="admin-form-col">
+              <div class="checkout-field">
+                <label for="prod-name">Item Name</label>
+                <input id="prod-name" class="checkout-input" type="text" maxlength="120" required autofocus>
+              </div>
+
+              <div class="checkout-row">
+                <div class="checkout-field">
+                  <label for="prod-category">Category</label>
+                  <select id="prod-category" class="checkout-input" required>
+                    <option value="jackets">Jackets</option>
+                    <option value="watches">Watches</option>
+                  </select>
+                </div>
+                <div class="checkout-field">
+                  <label for="prod-badge">Badge (Optional)</label>
+                  <input id="prod-badge" class="checkout-input" type="text" maxlength="40" placeholder="e.g. New Arrival, Limited">
+                </div>
+              </div>
+
+              <div class="checkout-row">
+                <div class="checkout-field">
+                  <label for="prod-price">Price (₹ INR)</label>
+                  <input id="prod-price" class="checkout-input" type="number" min="0" max="10000000" step="1" required>
+                </div>
+                <div class="checkout-field">
+                  <label for="prod-stock-status">Stock Availability</label>
+                  <select id="prod-stock-status" class="checkout-input" required>
+                    <option value="in_stock">In Stock</option>
+                    <option value="low_stock">Low Stock</option>
+                    <option value="out_of_stock">Out of Stock</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="checkout-row">
+                <div class="checkout-field">
+                  <label for="prod-stock-count">Stock Quantity</label>
+                  <input id="prod-stock-count" class="checkout-input" type="number" min="0" max="100000" step="1" value="12" required>
+                </div>
+                <div class="checkout-field">
+                  <label for="prod-id">Product ID (Slug)</label>
+                  <input id="prod-id" class="checkout-input" type="text" maxlength="80" placeholder="auto-generated-from-name" required>
+                </div>
+              </div>
+
+              <div class="checkout-field">
+                <label for="prod-subtitle">Short Subtitle</label>
+                <input id="prod-subtitle" class="checkout-input" type="text" maxlength="180" placeholder="e.g. Full-Grain Calfskin · Brushed Hardware">
+              </div>
+
+              <div class="checkout-row">
+                <div class="checkout-field">
+                  <label for="prod-variant-label">Variant Label</label>
+                  <input id="prod-variant-label" class="checkout-input" type="text" maxlength="60" placeholder="Select Size / Select Strap" required>
+                </div>
+                <div class="checkout-field">
+                  <label for="prod-variants">Variants (comma-separated)</label>
+                  <input id="prod-variants" class="checkout-input" type="text" placeholder="S, M, L, XL" required>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-form-col">
+              <div class="checkout-field">
+                <label for="prod-image">Image Path or URL</label>
+                <input id="prod-image" class="checkout-input" type="text" maxlength="500" placeholder="images/jw-jacket-1.jpg or https://..." required>
+              </div>
+
+              <div class="admin-image-picker-wrap">
+                <span class="admin-picker-label">Quick-pick local photo from <code>images/</code></span>
+                <div id="admin-image-presets" class="admin-image-presets"></div>
+              </div>
+
+              <div class="admin-image-preview-card">
+                <img id="prod-image-preview" src="images/jw-jacket-1.jpg" alt="Selected product preview" width="240" height="320">
+              </div>
+
+              <div class="checkout-field">
+                <label for="prod-description">Description</label>
+                <textarea id="prod-description" class="checkout-input admin-textarea" rows="3" maxlength="1500" placeholder="Describe materials, craftsmanship, and fit..."></textarea>
+              </div>
+
+              <div class="checkout-field">
+                <label for="prod-highlights">Highlights (one per line)</label>
+                <textarea id="prod-highlights" class="checkout-input admin-textarea" rows="3" placeholder="100% Italian full-grain leather&#10;2-year warranty"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <p id="editor-form-status" class="login-status" role="status" aria-live="polite"></p>
+
+          <div class="admin-dialog-actions">
+            <button type="button" id="editor-cancel-btn" class="btn btn-outline">Cancel</button>
+            <button type="submit" id="editor-save-btn" class="btn btn-primary">Save Item</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- Delete Confirmation Modal -->
+    <dialog id="delete-confirm-dialog" class="modal-dialog modal-dialog--narrow" aria-labelledby="delete-confirm-title">
+      <div class="dialog-shell">
+        <div class="dialog-header">
+          <h1 id="delete-confirm-title">Remove this item?</h1>
+          <form method="dialog">
+            <button type="submit" class="dialog-close" aria-label="Close delete confirmation">&times;</button>
+          </form>
+        </div>
+        <div class="dialog-body">
+          <p class="admin-delete-copy">
+            Are you sure you want to remove <strong id="delete-item-name">this item</strong> from the live store catalog? This action cannot be undone.
+          </p>
+          <p id="delete-status" class="login-status" role="status" aria-live="polite"></p>
+          <form method="dialog" class="admin-dialog-actions">
+            <button type="submit" value="cancel" class="btn btn-outline" autofocus>Cancel</button>
+            <button type="button" id="confirm-delete-btn" class="btn btn-danger">Remove Item</button>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <footer class="login-footer">
+      <span>&copy; 2026 J&amp;W Jackets &amp; Watches · Admin Console.</span>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script src="js/jw-products.js"></script>
+    <script src="js/jw-firebase-config.js"></script>
+    <script type="module" src="js/jw-firebase.js"></script>
+    <script src="js/jw-admin.js"></script>
+  </body>
+</html>
