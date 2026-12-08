@@ -1,0 +1,683 @@
+(() => {
+  'use strict';
+
+  const PRODUCTS = window.JW_PRODUCTS || [];
+  const PAIRINGS = window.JW_PAIRINGS || [];
+  const FREE_SHIPPING_THRESHOLD = 250;
+
+  const STORAGE_KEYS = {
+    cart: 'jw_store_cart_v1',
+    wishlist: 'jw_store_wishlist_v1',
+  };
+
+  const state = {
+    category: 'all',
+    sort: 'featured',
+    cart: loadJson(STORAGE_KEYS.cart, []),
+    wishlist: loadJson(STORAGE_KEYS.wishlist, []),
+    quickViewProductId: null,
+    selectedVariant: null,
+    toastTimer: null,
+  };
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Ignore storage quota errors in private browsing
+    }
+  }
+
+  function formatMoney(amount) {
+    return `$${Number(amount).toLocaleString('en-US', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    })}`;
+  }
+
+  function getProductById(id) {
+    return PRODUCTS.find((item) => item.id === id) || null;
+  }
+
+  function showToast(message) {
+    const toast = document.getElementById('toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('is-visible');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => {
+      toast.classList.remove('is-visible');
+    }, 2600);
+  }
+
+  /* --------------------------------------------------------------------------
+     Dialog Helpers & Progressive Enhancement for closedby="any"
+     -------------------------------------------------------------------------- */
+  function setupDialogLightDismissFallback() {
+    if ('closedBy' in HTMLDialogElement.prototype) return;
+
+    const outside = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
+      return (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      );
+    };
+
+    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+      let pressedOutside = false;
+      dialog.addEventListener('pointerdown', (e) => {
+        pressedOutside = outside(e, dialog);
+      });
+      dialog.addEventListener('pointerup', (e) => {
+        if (pressedOutside && outside(e, dialog)) {
+          dialog.close();
+        }
+      });
+    }
+  }
+
+  function openModal(id) {
+    const dialog = document.getElementById(id);
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
+  }
+
+  function closeModal(id) {
+    const dialog = document.getElementById(id);
+    if (dialog && dialog.open) {
+      dialog.close();
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Catalog Rendering & Filtering
+     -------------------------------------------------------------------------- */
+  function getFilteredProducts() {
+    let list =
+      state.category === 'all'
+        ? [...PRODUCTS]
+        : PRODUCTS.filter((p) => p.category === state.category);
+
+    if (state.sort === 'price-asc') {
+      list.sort((a, b) => a.price - b.price);
+    } else if (state.sort === 'price-desc') {
+      list.sort((a, b) => b.price - a.price);
+    }
+    return list;
+  }
+
+  function renderCatalog() {
+    const grid = document.getElementById('product-grid');
+    if (!grid) return;
+
+    const items = getFilteredProducts();
+    grid.innerHTML = '';
+
+    for (const product of items) {
+      const isSaved = state.wishlist.includes(product.id);
+      const card = document.createElement('article');
+      card.className = 'product-card';
+
+      card.innerHTML = `
+        <div class="product-media">
+          <img
+            src="${product.image}"
+            alt="${product.name}"
+            width="600"
+            height="800"
+            loading="lazy"
+          >
+          ${product.badge ? `<span class="product-badge">${product.badge}</span>` : ''}
+          <button
+            type="button"
+            class="wishlist-toggle ${isSaved ? 'is-saved' : ''}"
+            data-action="toggle-wishlist"
+            data-id="${product.id}"
+            aria-label="${isSaved ? 'Remove from wishlist' : 'Save to wishlist'}: ${product.name}"
+            aria-pressed="${isSaved}"
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+            </svg>
+          </button>
+          <div class="product-hover-actions">
+            <button type="button" class="action-add" data-action="quick-add" data-id="${product.id}">
+              Add to Bag
+            </button>
+            <button type="button" class="action-view" data-action="quick-view" data-id="${product.id}">
+              Quick View
+            </button>
+          </div>
+        </div>
+        <div class="product-meta">
+          <span class="product-category">${product.categoryLabel}</span>
+          <span class="product-price">${formatMoney(product.price)}</span>
+        </div>
+        <h3 class="product-title">
+          <button type="button" data-action="quick-view" data-id="${product.id}">
+            ${product.name}
+          </button>
+        </h3>
+        <p class="product-spec">${product.subtitle}</p>
+      `;
+
+      grid.appendChild(card);
+    }
+
+    // Update filter tab active state
+    document.querySelectorAll('.filter-tab[data-filter]').forEach((btn) => {
+      const active = btn.dataset.filter === state.category;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function renderPairings() {
+    const container = document.getElementById('pairings-grid');
+    if (!container) return;
+
+    container.innerHTML = '';
+    for (const pairing of PAIRINGS) {
+      const items = pairing.productIds.map(getProductById).filter(Boolean);
+      if (items.length < 2) continue;
+
+      const card = document.createElement('article');
+      card.className = 'pairing-card';
+      card.innerHTML = `
+        <div class="pairing-thumbs">
+          ${items
+            .map(
+              (item) =>
+                `<img src="${item.image}" alt="${item.name}" width="300" height="400" loading="lazy">`
+            )
+            .join('')}
+        </div>
+        <div class="pairing-info">
+          <span class="section-kicker">${pairing.tag}</span>
+          <h3>${pairing.title}</h3>
+          <p>${pairing.description}</p>
+          <div class="pairing-price">
+            <strong>${formatMoney(pairing.bundlePrice)}</strong>
+            <s>${formatMoney(pairing.originalPrice)}</s>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            data-action="add-pairing"
+            data-pairing-id="${pairing.id}"
+          >
+            Add Pairing to Bag
+          </button>
+        </div>
+      `;
+      container.appendChild(card);
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Cart & Wishlist State Actions
+     -------------------------------------------------------------------------- */
+  function addToCart(productId, variant) {
+    const product = getProductById(productId);
+    if (!product) return;
+
+    const chosenVariant = variant || product.variants[0] || 'Standard';
+    const existing = state.cart.find(
+      (entry) => entry.id === productId && entry.variant === chosenVariant
+    );
+
+    if (existing) {
+      existing.qty += 1;
+    } else {
+      state.cart.push({ id: productId, variant: chosenVariant, qty: 1 });
+    }
+
+    saveJson(STORAGE_KEYS.cart, state.cart);
+    updateBadges();
+    renderCart();
+    showToast(`Added "${product.name}" (${chosenVariant}) to your bag`);
+  }
+
+  function updateCartQty(index, delta) {
+    const entry = state.cart[index];
+    if (!entry) return;
+    entry.qty += delta;
+    if (entry.qty <= 0) {
+      state.cart.splice(index, 1);
+    }
+    saveJson(STORAGE_KEYS.cart, state.cart);
+    updateBadges();
+    renderCart();
+  }
+
+  function removeCartItem(index) {
+    state.cart.splice(index, 1);
+    saveJson(STORAGE_KEYS.cart, state.cart);
+    updateBadges();
+    renderCart();
+  }
+
+  function toggleWishlist(productId) {
+    const product = getProductById(productId);
+    if (!product) return;
+
+    const idx = state.wishlist.indexOf(productId);
+    if (idx === -1) {
+      state.wishlist.push(productId);
+      showToast(`Saved "${product.name}" to wishlist`);
+    } else {
+      state.wishlist.splice(idx, 1);
+      showToast(`Removed "${product.name}" from wishlist`);
+    }
+
+    saveJson(STORAGE_KEYS.wishlist, state.wishlist);
+    updateBadges();
+    renderCatalog();
+    renderWishlist();
+  }
+
+  function updateBadges() {
+    const cartCount = state.cart.reduce((sum, item) => sum + item.qty, 0);
+    const wishCount = state.wishlist.length;
+
+    const cartBadge = document.getElementById('cart-count');
+    const wishBadge = document.getElementById('wishlist-count');
+
+    if (cartBadge) {
+      cartBadge.textContent = String(cartCount);
+      cartBadge.dataset.count = String(cartCount);
+    }
+    if (wishBadge) {
+      wishBadge.textContent = String(wishCount);
+      wishBadge.dataset.count = String(wishCount);
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Cart Drawer Rendering
+     -------------------------------------------------------------------------- */
+  function renderCart() {
+    const listEl = document.getElementById('cart-items');
+    const footerEl = document.getElementById('cart-footer');
+    const shippingText = document.getElementById('shipping-text');
+    const shippingFill = document.getElementById('shipping-bar-fill');
+    const subtotalEl = document.getElementById('cart-subtotal');
+
+    if (!listEl || !footerEl) return;
+
+    let subtotal = 0;
+    for (const item of state.cart) {
+      const product = getProductById(item.id);
+      if (product) subtotal += product.price * item.qty;
+    }
+
+    // Free shipping meter
+    const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+    const pct = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
+    if (shippingFill) shippingFill.style.width = `${pct}%`;
+    if (shippingText) {
+      shippingText.textContent =
+        remaining === 0
+          ? 'You unlocked complimentary express shipping!'
+          : `Add ${formatMoney(remaining)} more for complimentary shipping.`;
+    }
+
+    if (state.cart.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <p>Your shopping bag is currently empty.</p>
+          <button type="button" class="btn btn-outline btn-sm" data-action="close-cart-shop">
+            Browse Jackets &amp; Watches
+          </button>
+        </div>
+      `;
+      footerEl.hidden = true;
+      return;
+    }
+
+    footerEl.hidden = false;
+    if (subtotalEl) subtotalEl.textContent = formatMoney(subtotal);
+
+    listEl.innerHTML = '';
+    state.cart.forEach((entry, index) => {
+      const product = getProductById(entry.id);
+      if (!product) return;
+
+      const row = document.createElement('div');
+      row.className = 'cart-item';
+      row.innerHTML = `
+        <img src="${product.image}" alt="${product.name}" width="76" height="98">
+        <div>
+          <div class="cart-item-head">
+            <span class="cart-item-title">${product.name}</span>
+            <span>${formatMoney(product.price * entry.qty)}</span>
+          </div>
+          <p class="cart-item-variant">${entry.variant}</p>
+          <div class="cart-item-controls">
+            <div class="qty-stepper">
+              <button type="button" data-action="qty-dec" data-index="${index}" aria-label="Decrease quantity">−</button>
+              <span>${entry.qty}</span>
+              <button type="button" data-action="qty-inc" data-index="${index}" aria-label="Increase quantity">+</button>
+            </div>
+            <button type="button" class="remove-btn" data-action="remove-cart" data-index="${index}">
+              Remove
+            </button>
+          </div>
+        </div>
+      `;
+      listEl.appendChild(row);
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+     Quick View Modal
+     -------------------------------------------------------------------------- */
+  function openQuickView(productId) {
+    const product = getProductById(productId);
+    if (!product) return;
+
+    state.quickViewProductId = product.id;
+    state.selectedVariant = product.variants[0] || 'Standard';
+
+    const body = document.getElementById('quick-view-body');
+    if (!body) return;
+
+    const isSaved = state.wishlist.includes(product.id);
+
+    body.innerHTML = `
+      <div class="quick-view-grid">
+        <div class="quick-view-media">
+          <img src="${product.image}" alt="${product.name}" width="600" height="800">
+        </div>
+        <div>
+          <span class="product-category">${product.categoryLabel}</span>
+          <h2 class="qv-title">${product.name}</h2>
+          <div class="qv-price">${formatMoney(product.price)}</div>
+          <p class="qv-desc">${product.description}</p>
+
+          <span class="variant-label">${product.variantLabel}</span>
+          <div class="variant-pills" role="group" aria-label="${product.variantLabel}">
+            ${product.variants
+              .map(
+                (v, i) => `
+              <button
+                type="button"
+                class="variant-pill ${i === 0 ? 'is-selected' : ''}"
+                data-action="select-variant"
+                data-variant="${v}"
+              >${v}</button>
+            `
+              )
+              .join('')}
+          </div>
+
+          <div class="hero-cta-row">
+            <button type="button" class="btn btn-primary" data-action="qv-add-to-bag">
+              Add to Bag — ${formatMoney(product.price)}
+            </button>
+            <button type="button" class="btn btn-outline" data-action="toggle-wishlist" data-id="${product.id}">
+              ${isSaved ? 'Saved' : 'Save'}
+            </button>
+          </div>
+
+          <ul class="qv-highlights">
+            ${product.highlights.map((h) => `<li>• ${h}</li>`).join('')}
+          </ul>
+        </div>
+      </div>
+    `;
+
+    openModal('quick-view-dialog');
+  }
+
+  /* --------------------------------------------------------------------------
+     Wishlist Modal
+     -------------------------------------------------------------------------- */
+  function renderWishlist() {
+    const container = document.getElementById('wishlist-items');
+    if (!container) return;
+
+    if (state.wishlist.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <p>No saved items yet. Tap the heart icon on any jacket or watch to save it here.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = '';
+    for (const id of state.wishlist) {
+      const product = getProductById(id);
+      if (!product) continue;
+
+      const row = document.createElement('div');
+      row.className = 'cart-item';
+      row.innerHTML = `
+        <img src="${product.image}" alt="${product.name}" width="76" height="98">
+        <div>
+          <div class="cart-item-head">
+            <span class="cart-item-title">${product.name}</span>
+            <span>${formatMoney(product.price)}</span>
+          </div>
+          <p class="cart-item-variant">${product.subtitle}</p>
+          <div class="cart-item-controls">
+            <button type="button" class="btn btn-primary btn-sm" data-action="move-to-bag" data-id="${product.id}">
+              Move to Bag
+            </button>
+            <button type="button" class="remove-btn" data-action="toggle-wishlist" data-id="${product.id}">
+              Remove
+            </button>
+          </div>
+        </div>
+      `;
+      container.appendChild(row);
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Search Modal
+     -------------------------------------------------------------------------- */
+  function renderSearchResults(query) {
+    const container = document.getElementById('search-results');
+    if (!container) return;
+
+    const term = query.trim().toLowerCase();
+    const matches = term
+      ? PRODUCTS.filter(
+          (p) =>
+            p.name.toLowerCase().includes(term) ||
+            p.categoryLabel.toLowerCase().includes(term) ||
+            p.subtitle.toLowerCase().includes(term) ||
+            p.description.toLowerCase().includes(term)
+        )
+      : PRODUCTS.slice(0, 4);
+
+    if (matches.length === 0) {
+      container.innerHTML = `<p class="empty-state">No jackets or watches matched "${query}".</p>`;
+      return;
+    }
+
+    container.innerHTML = matches
+      .map(
+        (p) => `
+      <button type="button" class="search-hit" data-action="search-pick" data-id="${p.id}">
+        <img src="${p.image}" alt="${p.name}" width="56" height="72">
+        <div>
+          <strong>${p.name}</strong>
+          <div class="product-spec">${p.categoryLabel} · ${p.subtitle}</div>
+        </div>
+        <strong>${formatMoney(p.price)}</strong>
+      </button>
+    `
+      )
+      .join('');
+  }
+
+  /* --------------------------------------------------------------------------
+     Category Jump Helper
+     -------------------------------------------------------------------------- */
+  function jumpToCategory(category) {
+    state.category = category;
+    renderCatalog();
+    const shopSection = document.getElementById('shop');
+    if (shopSection) {
+      shopSection.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Event Delegation & Initialization
+     -------------------------------------------------------------------------- */
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-action], [data-filter], [data-jump-category], [data-open-dialog]');
+    if (!target) return;
+
+    if (target.dataset.openDialog) {
+      const dlgId = target.dataset.openDialog;
+      if (dlgId === 'search-dialog') {
+        renderSearchResults('');
+      }
+      openModal(dlgId);
+      return;
+    }
+
+    if (target.dataset.filter) {
+      state.category = target.dataset.filter;
+      renderCatalog();
+      return;
+    }
+
+    if (target.dataset.jumpCategory) {
+      closeModal('mobile-menu-dialog');
+      jumpToCategory(target.dataset.jumpCategory);
+      return;
+    }
+
+    const action = target.dataset.action;
+    const id = target.dataset.id;
+
+    switch (action) {
+      case 'quick-add':
+        addToCart(id);
+        break;
+      case 'quick-view':
+        openQuickView(id);
+        break;
+      case 'toggle-wishlist':
+        toggleWishlist(id);
+        if (state.quickViewProductId === id && document.getElementById('quick-view-dialog')?.open) {
+          openQuickView(id);
+        }
+        break;
+      case 'select-variant':
+        state.selectedVariant = target.dataset.variant;
+        document.querySelectorAll('.variant-pill').forEach((pill) => {
+          pill.classList.toggle('is-selected', pill === target);
+        });
+        break;
+      case 'qv-add-to-bag':
+        if (state.quickViewProductId) {
+          addToCart(state.quickViewProductId, state.selectedVariant);
+          closeModal('quick-view-dialog');
+          openModal('cart-dialog');
+        }
+        break;
+      case 'add-pairing': {
+        const pairing = PAIRINGS.find((p) => p.id === target.dataset.pairingId);
+        if (pairing) {
+          pairing.productIds.forEach((pid) => addToCart(pid));
+          openModal('cart-dialog');
+        }
+        break;
+      }
+      case 'qty-inc':
+        updateCartQty(Number(target.dataset.index), 1);
+        break;
+      case 'qty-dec':
+        updateCartQty(Number(target.dataset.index), -1);
+        break;
+      case 'remove-cart':
+        removeCartItem(Number(target.dataset.index));
+        break;
+      case 'close-cart-shop':
+        closeModal('cart-dialog');
+        jumpToCategory('all');
+        break;
+      case 'move-to-bag':
+        addToCart(id);
+        closeModal('wishlist-dialog');
+        openModal('cart-dialog');
+        break;
+      case 'search-pick':
+        closeModal('search-dialog');
+        openQuickView(id);
+        break;
+      case 'close-mobile-link':
+        closeModal('mobile-menu-dialog');
+        break;
+      case 'checkout-demo':
+        state.cart = [];
+        saveJson(STORAGE_KEYS.cart, state.cart);
+        updateBadges();
+        renderCart();
+        closeModal('cart-dialog');
+        showToast('Order preview confirmed! Ready for payment gateway integration.');
+        break;
+    }
+  });
+
+  document.addEventListener('DOMContentLoaded', () => {
+    setupDialogLightDismissFallback();
+    renderCatalog();
+    renderPairings();
+    renderCart();
+    renderWishlist();
+    updateBadges();
+
+    const sortSelect = document.getElementById('sort-select');
+    if (sortSelect) {
+      sortSelect.addEventListener('change', (e) => {
+        state.sort = e.target.value;
+        renderCatalog();
+      });
+    }
+
+    const searchInput = document.getElementById('search-input');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        renderSearchResults(e.target.value);
+      });
+    }
+
+    const newsletterForm = document.getElementById('newsletter-form');
+    if (newsletterForm) {
+      newsletterForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const emailInput = document.getElementById('newsletter-email');
+        const statusEl = document.getElementById('newsletter-status');
+        if (!emailInput || !statusEl) return;
+
+        if (!emailInput.checkValidity()) {
+          statusEl.textContent = 'Please enter a valid email address.';
+          return;
+        }
+        statusEl.textContent = `Welcome to J&W! We've registered ${emailInput.value} for early access drops.`;
+        emailInput.value = '';
+      });
+    }
+  });
+})();
