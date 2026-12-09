@@ -218,6 +218,16 @@
           >
             Orders <span id="tab-orders-count" class="admin-tab-count">0</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-hero"
+            class="admin-tab-btn"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Hero Section
+          </button>
         </div>
 
         <!-- Inventory Tab Panel -->
@@ -426,6 +436,121 @@
             <ol id="arrange-list" class="arrange-list" aria-label="Product display order list">
               <li class="admin-table-empty">Loading products...</li>
             </ol>
+          </div>
+        </div>
+
+        <!-- Hero Section Tab Panel -->
+        <div id="panel-hero" role="tabpanel" aria-labelledby="tab-hero" hidden>
+          <div class="admin-panel-inner">
+            <div class="admin-banner">
+              <div>
+                <strong>Storefront Hero Banner</strong>
+                <span>Edit the main hero headline, subtitle, banner photo, and action buttons shown at the top of your home page.</span>
+              </div>
+              <button type="button" id="hero-reset-btn" class="btn btn-outline btn-sm">
+                Reset to Default
+              </button>
+            </div>
+
+            <div class="hero-admin-preview" aria-label="Live hero preview">
+              <img id="hero-preview-img" src="images/jw-hero-banner.jpg" alt="Hero preview">
+              <div class="hero-admin-preview-overlay">
+                <span id="hero-preview-eyebrow" class="eyebrow">Autumn / Winter Edition</span>
+                <h2 id="hero-preview-title" class="hero-admin-preview-title">
+                  <span id="hero-preview-line1">Tailored Outerwear.</span>
+                  <em id="hero-preview-line2">Precision Time.</em>
+                </h2>
+                <p id="hero-preview-subtitle" class="hero-admin-preview-sub">
+                  Architectural jackets crafted from full-grain leather and virgin wool, paired with sapphire-crystal watches built to keep pace with every hour.
+                </p>
+                <div class="hero-cta-row">
+                  <span id="hero-preview-cta1" class="btn btn-light btn-sm">Shop Jackets</span>
+                  <span id="hero-preview-cta2" class="btn btn-ghost-light btn-sm">Explore Watches</span>
+                </div>
+              </div>
+            </div>
+
+            <form id="hero-editor-form" class="hero-admin-form" novalidate>
+              <div class="admin-form-grid">
+                <div class="admin-form-col">
+                  <div class="checkout-field">
+                    <label for="hero-eyebrow-input">Eyebrow Label (Optional)</label>
+                    <input id="hero-eyebrow-input" class="checkout-input" type="text" maxlength="80" placeholder="Autumn / Winter Edition">
+                  </div>
+
+                  <div class="checkout-row">
+                    <div class="checkout-field">
+                      <label for="hero-title1-input">Headline Line 1</label>
+                      <input id="hero-title1-input" class="checkout-input" type="text" maxlength="100" required placeholder="Tailored Outerwear.">
+                    </div>
+                    <div class="checkout-field">
+                      <label for="hero-title2-input">Headline Line 2 (Italic)</label>
+                      <input id="hero-title2-input" class="checkout-input" type="text" maxlength="100" placeholder="Precision Time.">
+                    </div>
+                  </div>
+
+                  <div class="checkout-field">
+                    <label for="hero-subtitle-input">Subtitle</label>
+                    <textarea id="hero-subtitle-input" class="checkout-input admin-textarea" rows="3" maxlength="400"></textarea>
+                  </div>
+
+                  <div class="checkout-row">
+                    <div class="checkout-field">
+                      <label for="hero-cta1-label">Primary Button Label</label>
+                      <input id="hero-cta1-label" class="checkout-input" type="text" maxlength="50" required placeholder="Shop Jackets">
+                    </div>
+                    <div class="checkout-field">
+                      <label for="hero-cta1-cat">Primary Button Jumps To</label>
+                      <select id="hero-cta1-cat" class="checkout-input">
+                        <option value="all">All Pieces</option>
+                        <option value="jackets">Jackets</option>
+                        <option value="watches">Watches</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="checkout-row">
+                    <div class="checkout-field">
+                      <label for="hero-cta2-label">Secondary Button Label (Optional)</label>
+                      <input id="hero-cta2-label" class="checkout-input" type="text" maxlength="50" placeholder="Explore Watches">
+                    </div>
+                    <div class="checkout-field">
+                      <label for="hero-cta2-cat">Secondary Button Jumps To</label>
+                      <select id="hero-cta2-cat" class="checkout-input">
+                        <option value="all">All Pieces</option>
+                        <option value="jackets">Jackets</option>
+                        <option value="watches">Watches</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="admin-form-col">
+                  <div class="checkout-field">
+                    <label for="hero-image-input">Banner Image Path or URL</label>
+                    <input id="hero-image-input" class="checkout-input" type="text" maxlength="500" required placeholder="images/jw-hero-banner.jpg">
+                  </div>
+
+                  <div class="admin-image-picker-wrap">
+                    <span class="admin-picker-label">Quick-pick banner from <code>images/</code></span>
+                    <div id="hero-image-presets" class="admin-image-presets"></div>
+                  </div>
+
+                  <div class="checkout-field">
+                    <label for="hero-alt-input">Image Alt Description</label>
+                    <input id="hero-alt-input" class="checkout-input" type="text" maxlength="250" placeholder="Describe the banner photo for accessibility">
+                  </div>
+                </div>
+              </div>
+
+              <p id="hero-form-status" class="login-status" role="status" aria-live="polite"></p>
+
+              <div class="admin-dialog-actions">
+                <button type="submit" id="hero-save-btn" class="btn btn-primary">
+                  Save Hero Section
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       </section>

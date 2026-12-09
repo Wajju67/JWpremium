@@ -586,6 +586,47 @@ async function saveProductOrder(orderedIds) {
   }
 }
 
+function sanitizeHeroCategory(cat) {
+  return cat === 'all' || cat === 'jackets' || cat === 'watches' ? cat : 'jackets';
+}
+
+function subscribeHeroContent(onData, onError) {
+  requireConfigured();
+  return onSnapshot(
+    doc(db, 'siteContent', 'hero'),
+    (snap) => {
+      onData(snap.exists() ? snap.data() : null);
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+async function saveHeroContent(heroInput) {
+  requireConfigured();
+  const payload = {
+    eyebrow: clampString(heroInput.eyebrow || '', 80),
+    titleLine1: clampString(heroInput.titleLine1 || 'Tailored Outerwear.', 100),
+    titleLine2: clampString(heroInput.titleLine2 || '', 100),
+    subtitle: clampString(heroInput.subtitle || '', 400),
+    image: clampString(heroInput.image || 'images/jw-hero-banner.jpg', 500),
+    imageAlt: clampString(heroInput.imageAlt || '', 250),
+    primaryCtaLabel: clampString(heroInput.primaryCtaLabel || 'Shop Jackets', 50),
+    primaryCtaCategory: sanitizeHeroCategory(heroInput.primaryCtaCategory),
+    secondaryCtaLabel: clampString(heroInput.secondaryCtaLabel || '', 50),
+    secondaryCtaCategory: sanitizeHeroCategory(heroInput.secondaryCtaCategory || 'watches'),
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(doc(db, 'siteContent', 'hero'), payload);
+  return payload;
+}
+
+async function resetHeroContent() {
+  requireConfigured();
+  await deleteDoc(doc(db, 'siteContent', 'hero'));
+}
+
 function onAuthReady(callback) {
   authListeners.add(callback);
   if (authResolved) {
@@ -619,6 +660,9 @@ window.JWFirebase = {
   saveProductOrder,
   deleteProduct,
   seedDefaultProducts,
+  subscribeHeroContent,
+  saveHeroContent,
+  resetHeroContent,
   formatError: formatFirebaseError,
 };
 

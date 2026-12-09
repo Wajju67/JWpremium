@@ -929,3 +929,73 @@ dialog::backdrop {
     justify-content: flex-end;
   }
 }
+
+/* Hero Section Editor Tab */
+.hero-admin-preview {
+  position: relative;
+  min-height: 290px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background-color: #1c1b19;
+  margin-bottom: 22px;
+  display: flex;
+  align-items: flex-end;
+  border: 1px solid var(--border-subtle);
+}
+
+.hero-admin-preview img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+
+.hero-admin-preview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 15, 14, 0.82) 0%,
+    rgba(16, 15, 14, 0.48) 52%,
+    rgba(16, 15, 14, 0.14) 100%
+  );
+}
+
+.hero-admin-preview-overlay {
+  position: relative;
+  z-index: 2;
+  padding: clamp(22px, 3.5vw, 38px);
+  color: #ffffff;
+  max-width: 560px;
+}
+
+.hero-admin-preview-title {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 3.4vw, 42px);
+  font-weight: 500;
+  line-height: 1.06;
+}
+
+.hero-admin-preview-title em {
+  font-style: italic;
+  font-weight: 400;
+  display: block;
+}
+
+.hero-admin-preview-sub {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  color: rgba(250, 249, 246, 0.86);
+}
+
+.hero-admin-form {
+  padding: 22px;
+  background: var(--bg-white);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}

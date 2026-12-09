@@ -943,6 +943,64 @@
     openModal('checkout-dialog');
   }
 
+  const DEFAULT_HERO = {
+    eyebrow: 'Autumn / Winter Edition',
+    titleLine1: 'Tailored Outerwear.',
+    titleLine2: 'Precision Time.',
+    subtitle:
+      'Architectural jackets crafted from full-grain leather and virgin wool, paired with sapphire-crystal watches built to keep pace with every hour.',
+    image: 'images/jw-hero-banner.jpg',
+    imageAlt: 'Model wearing a tailored J&W charcoal leather jacket and brushed steel chronograph watch',
+    primaryCtaLabel: 'Shop Jackets',
+    primaryCtaCategory: 'jackets',
+    secondaryCtaLabel: 'Explore Watches',
+    secondaryCtaCategory: 'watches',
+  };
+
+  function applyHeroContent(cloudHero) {
+    const hero = cloudHero ? { ...DEFAULT_HERO, ...cloudHero } : DEFAULT_HERO;
+    const imgEl = document.getElementById('hero-image');
+    const eyebrowEl = document.getElementById('hero-eyebrow');
+    const line1El = document.getElementById('hero-title-line1');
+    const line2El = document.getElementById('hero-title-line2');
+    const brEl = document.getElementById('hero-title-br');
+    const subtitleEl = document.getElementById('hero-subtitle');
+    const primaryBtn = document.getElementById('hero-cta-primary');
+    const secondaryBtn = document.getElementById('hero-cta-secondary');
+
+    if (imgEl && hero.image) {
+      imgEl.src = hero.image;
+      if (hero.imageAlt) imgEl.alt = hero.imageAlt;
+    }
+    if (eyebrowEl) {
+      const text = (hero.eyebrow || '').trim();
+      eyebrowEl.textContent = text;
+      eyebrowEl.hidden = text.length === 0;
+    }
+    if (line1El) line1El.textContent = hero.titleLine1 || DEFAULT_HERO.titleLine1;
+    if (line2El && brEl) {
+      const t2 = (hero.titleLine2 || '').trim();
+      line2El.textContent = t2;
+      line2El.hidden = t2.length === 0;
+      brEl.hidden = t2.length === 0;
+    }
+    if (subtitleEl) {
+      const sub = (hero.subtitle || '').trim();
+      subtitleEl.textContent = sub;
+      subtitleEl.hidden = sub.length === 0;
+    }
+    if (primaryBtn) {
+      primaryBtn.textContent = hero.primaryCtaLabel || DEFAULT_HERO.primaryCtaLabel;
+      primaryBtn.dataset.jumpCategory = hero.primaryCtaCategory || 'jackets';
+    }
+    if (secondaryBtn) {
+      const secLabel = (hero.secondaryCtaLabel || '').trim();
+      secondaryBtn.textContent = secLabel;
+      secondaryBtn.dataset.jumpCategory = hero.secondaryCtaCategory || 'watches';
+      secondaryBtn.hidden = secLabel.length === 0;
+    }
+  }
+
   function bindFirebaseAuth() {
     const fb = window.JWFirebase;
     if (!fb) return;
@@ -962,6 +1020,13 @@
         (err) => {
           console.warn('Could not load live catalog from Firestore:', err);
         }
+      );
+    }
+
+    if (fb.isConfigured() && typeof fb.subscribeHeroContent === 'function') {
+      fb.subscribeHeroContent(
+        (cloudHero) => applyHeroContent(cloudHero),
+        (err) => console.warn('Could not load live hero section from Firestore:', err)
       );
     }
 

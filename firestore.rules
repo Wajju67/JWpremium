@@ -65,6 +65,23 @@ rules_version = '2';
 //   may read all orders and update only the `status` field; all other fields
 //   are immutable and deletes are strictly denied.
 //
+// Collection: siteContent
+// Document ID: hero (singleton document for storefront hero section)
+// Fields:
+//   - eyebrow: string (required, 0..80 chars)
+//   - titleLine1: string (required, 1..100 chars)
+//   - titleLine2: string (required, 0..100 chars)
+//   - subtitle: string (required, 0..400 chars)
+//   - image: string (required, 1..500 chars)
+//   - imageAlt: string (required, 0..250 chars)
+//   - primaryCtaLabel: string (required, 1..50 chars)
+//   - primaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
+//   - secondaryCtaLabel: string (required, 0..50 chars)
+//   - secondaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
+//   - updatedAt: timestamp (required)
+//   Note: Publicly readable for storefront display; create, update, and delete
+//   are restricted exclusively to verified admins on the `hero` document.
+//
 // ============================================================================
 
 service cloud.firestore {
@@ -272,6 +289,38 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    // Validate storefront hero section content schema, types, and bounds
+    function isValidHeroContent(data) {
+      let allowedFields = [
+        'eyebrow',
+        'titleLine1',
+        'titleLine2',
+        'subtitle',
+        'image',
+        'imageAlt',
+        'primaryCtaLabel',
+        'primaryCtaCategory',
+        'secondaryCtaLabel',
+        'secondaryCtaCategory',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             isValidString(data.eyebrow, 0, 80) &&
+             isValidString(data.titleLine1, 1, 100) &&
+             isValidString(data.titleLine2, 0, 100) &&
+             isValidString(data.subtitle, 0, 400) &&
+             isValidString(data.image, 1, 500) &&
+             isValidString(data.imageAlt, 0, 250) &&
+             isValidString(data.primaryCtaLabel, 1, 50) &&
+             data.primaryCtaCategory is string &&
+             data.primaryCtaCategory in ['all', 'jackets', 'watches'] &&
+             isValidString(data.secondaryCtaLabel, 0, 50) &&
+             data.secondaryCtaCategory is string &&
+             data.secondaryCtaCategory in ['all', 'jackets', 'watches'] &&
+             data.updatedAt is timestamp;
+    }
+
     // ========================================================================
     // Collection Rules
     // ========================================================================
@@ -330,6 +379,18 @@ service cloud.firestore {
                        isValidAdminOrderStatusUpdate();
 
       allow delete: if false;
+    }
+
+    // Public storefront site content (e.g., siteContent/hero)
+    // Readable by all visitors; create, update, and delete restricted to verified admins on 'hero'.
+    match /siteContent/{docId} {
+      allow read: if true;
+
+      allow create, update: if isAdmin() &&
+                               docId == 'hero' &&
+                               isValidHeroContent(request.resource.data);
+
+      allow delete: if isAdmin() && docId == 'hero';
     }
 
     // ========================================================================

@@ -47,21 +47,67 @@
   const kpiLowStock = document.getElementById('kpi-lowstock');
   const kpiOutStock = document.getElementById('kpi-outstock');
 
+  const HERO_PRESET_IMAGES = [
+    { path: 'images/jw-hero-banner.jpg', label: 'Main Hero' },
+    { path: 'images/jw-cat-jackets.jpg', label: 'Jackets Banner' },
+    { path: 'images/jw-cat-watches.jpg', label: 'Watches Banner' },
+    { path: 'images/jw-editorial-craft.jpg', label: 'Craft Banner' },
+  ];
+
+  const DEFAULT_HERO = {
+    eyebrow: 'Autumn / Winter Edition',
+    titleLine1: 'Tailored Outerwear.',
+    titleLine2: 'Precision Time.',
+    subtitle:
+      'Architectural jackets crafted from full-grain leather and virgin wool, paired with sapphire-crystal watches built to keep pace with every hour.',
+    image: 'images/jw-hero-banner.jpg',
+    imageAlt: 'Model wearing a tailored J&W charcoal leather jacket and brushed steel chronograph watch',
+    primaryCtaLabel: 'Shop Jackets',
+    primaryCtaCategory: 'jackets',
+    secondaryCtaLabel: 'Explore Watches',
+    secondaryCtaCategory: 'watches',
+  };
+
   const inventoryHeaderActions = document.getElementById('inventory-header-actions');
   const tabInventory = document.getElementById('tab-inventory');
   const tabArrange = document.getElementById('tab-arrange');
   const tabOrders = document.getElementById('tab-orders');
+  const tabHero = document.getElementById('tab-hero');
   const tabInventoryCount = document.getElementById('tab-inventory-count');
   const tabOrdersCount = document.getElementById('tab-orders-count');
   const panelInventory = document.getElementById('panel-inventory');
   const panelArrange = document.getElementById('panel-arrange');
   const panelOrders = document.getElementById('panel-orders');
+  const panelHero = document.getElementById('panel-hero');
 
   const arrangeList = document.getElementById('arrange-list');
   const arrangeCategoryFilter = document.getElementById('arrange-category-filter');
   const arrangeSaveBtn = document.getElementById('arrange-save-btn');
   const arrangeResetBtn = document.getElementById('arrange-reset-btn');
   const arrangeDirtyStatus = document.getElementById('arrange-dirty-status');
+
+  const heroForm = document.getElementById('hero-editor-form');
+  const heroResetBtn = document.getElementById('hero-reset-btn');
+  const heroSaveBtn = document.getElementById('hero-save-btn');
+  const heroFormStatus = document.getElementById('hero-form-status');
+  const heroEyebrowInput = document.getElementById('hero-eyebrow-input');
+  const heroTitle1Input = document.getElementById('hero-title1-input');
+  const heroTitle2Input = document.getElementById('hero-title2-input');
+  const heroSubtitleInput = document.getElementById('hero-subtitle-input');
+  const heroCta1Label = document.getElementById('hero-cta1-label');
+  const heroCta1Cat = document.getElementById('hero-cta1-cat');
+  const heroCta2Label = document.getElementById('hero-cta2-label');
+  const heroCta2Cat = document.getElementById('hero-cta2-cat');
+  const heroImageInput = document.getElementById('hero-image-input');
+  const heroImagePresetsEl = document.getElementById('hero-image-presets');
+  const heroAltInput = document.getElementById('hero-alt-input');
+  const heroPreviewImg = document.getElementById('hero-preview-img');
+  const heroPreviewEyebrow = document.getElementById('hero-preview-eyebrow');
+  const heroPreviewLine1 = document.getElementById('hero-preview-line1');
+  const heroPreviewLine2 = document.getElementById('hero-preview-line2');
+  const heroPreviewSubtitle = document.getElementById('hero-preview-subtitle');
+  const heroPreviewCta1 = document.getElementById('hero-preview-cta1');
+  const heroPreviewCta2 = document.getElementById('hero-preview-cta2');
 
   const searchInput = document.getElementById('admin-search-input');
   const categoryFilter = document.getElementById('admin-category-filter');
@@ -119,6 +165,7 @@
   let dragSourceId = null;
   let unsubscribeProducts = null;
   let unsubscribeOrders = null;
+  let unsubscribeHero = null;
   let pendingDeleteId = null;
   let idTouchedManually = false;
   let variantsTouchedManually = false;
@@ -554,11 +601,18 @@
 
   function switchAdminTab(tabName) {
     const activeTab =
-      tabName === 'orders' ? 'orders' : tabName === 'arrange' ? 'arrange' : 'inventory';
+      tabName === 'orders'
+        ? 'orders'
+        : tabName === 'arrange'
+          ? 'arrange'
+          : tabName === 'hero'
+            ? 'hero'
+            : 'inventory';
     const tabsMap = [
       { key: 'inventory', btn: tabInventory, panel: panelInventory },
       { key: 'arrange', btn: tabArrange, panel: panelArrange },
       { key: 'orders', btn: tabOrders, panel: panelOrders },
+      { key: 'hero', btn: tabHero, panel: panelHero },
     ];
 
     for (const entry of tabsMap) {
@@ -969,6 +1023,68 @@
     }
   }
 
+  function renderHeroImagePresets(selectedPath) {
+    if (!heroImagePresetsEl) return;
+    heroImagePresetsEl.innerHTML = HERO_PRESET_IMAGES.map(
+      (preset) => `
+        <button
+          type="button"
+          class="admin-preset-btn ${selectedPath === preset.path ? 'is-selected' : ''}"
+          data-hero-preset="${escapeHtml(preset.path)}"
+          aria-label="Choose ${escapeHtml(preset.label)}"
+        >
+          <img src="${escapeHtml(preset.path)}" alt="${escapeHtml(preset.label)}" width="80" height="106">
+        </button>
+      `
+    ).join('');
+  }
+
+  function syncHeroLivePreview() {
+    const imgUrl = heroImageInput?.value.trim() || DEFAULT_HERO.image;
+    const eyebrow = heroEyebrowInput?.value.trim() || '';
+    const line1 = heroTitle1Input?.value.trim() || DEFAULT_HERO.titleLine1;
+    const line2 = heroTitle2Input?.value.trim() || '';
+    const subtitle = heroSubtitleInput?.value.trim() || '';
+    const cta1 = heroCta1Label?.value.trim() || DEFAULT_HERO.primaryCtaLabel;
+    const cta2 = heroCta2Label?.value.trim() || '';
+
+    if (heroPreviewImg) heroPreviewImg.src = imgUrl;
+    if (heroPreviewEyebrow) {
+      heroPreviewEyebrow.textContent = eyebrow;
+      heroPreviewEyebrow.hidden = eyebrow.length === 0;
+    }
+    if (heroPreviewLine1) heroPreviewLine1.textContent = line1;
+    if (heroPreviewLine2) {
+      heroPreviewLine2.textContent = line2;
+      heroPreviewLine2.hidden = line2.length === 0;
+    }
+    if (heroPreviewSubtitle) {
+      heroPreviewSubtitle.textContent = subtitle;
+      heroPreviewSubtitle.hidden = subtitle.length === 0;
+    }
+    if (heroPreviewCta1) heroPreviewCta1.textContent = cta1;
+    if (heroPreviewCta2) {
+      heroPreviewCta2.textContent = cta2;
+      heroPreviewCta2.hidden = cta2.length === 0;
+    }
+    renderHeroImagePresets(imgUrl);
+  }
+
+  function populateHeroForm(cloudHero) {
+    const hero = cloudHero ? { ...DEFAULT_HERO, ...cloudHero } : DEFAULT_HERO;
+    if (heroEyebrowInput) heroEyebrowInput.value = hero.eyebrow || '';
+    if (heroTitle1Input) heroTitle1Input.value = hero.titleLine1 || '';
+    if (heroTitle2Input) heroTitle2Input.value = hero.titleLine2 || '';
+    if (heroSubtitleInput) heroSubtitleInput.value = hero.subtitle || '';
+    if (heroCta1Label) heroCta1Label.value = hero.primaryCtaLabel || '';
+    if (heroCta1Cat) heroCta1Cat.value = hero.primaryCtaCategory || 'jackets';
+    if (heroCta2Label) heroCta2Label.value = hero.secondaryCtaLabel || '';
+    if (heroCta2Cat) heroCta2Cat.value = hero.secondaryCtaCategory || 'watches';
+    if (heroImageInput) heroImageInput.value = hero.image || DEFAULT_HERO.image;
+    if (heroAltInput) heroAltInput.value = hero.imageAlt || '';
+    syncHeroLivePreview();
+  }
+
   function stopCatalogSubscription() {
     if (typeof unsubscribeProducts === 'function') {
       unsubscribeProducts();
@@ -977,6 +1093,10 @@
     if (typeof unsubscribeOrders === 'function') {
       unsubscribeOrders();
       unsubscribeOrders = null;
+    }
+    if (typeof unsubscribeHero === 'function') {
+      unsubscribeHero();
+      unsubscribeHero = null;
     }
   }
 
@@ -1020,6 +1140,15 @@
           }
         }
       );
+    }
+
+    if (typeof fb.subscribeHeroContent === 'function') {
+      unsubscribeHero = fb.subscribeHeroContent(
+        (cloudHero) => populateHeroForm(cloudHero),
+        (err) => setStatus(heroFormStatus, fb.formatError(err), true)
+      );
+    } else {
+      populateHeroForm(null);
     }
   }
 
@@ -1180,15 +1309,17 @@
       ctrl.addEventListener(ctrl.tagName === 'INPUT' ? 'input' : 'change', renderTable);
     });
 
-    if (tabInventory && tabArrange && tabOrders) {
+    if (tabInventory && tabArrange && tabOrders && tabHero) {
       tabInventory.addEventListener('click', () => switchAdminTab('inventory'));
       tabArrange.addEventListener('click', () => switchAdminTab('arrange'));
       tabOrders.addEventListener('click', () => switchAdminTab('orders'));
+      tabHero.addEventListener('click', () => switchAdminTab('hero'));
 
       const tabConfigs = [
         { key: 'inventory', el: tabInventory },
         { key: 'arrange', el: tabArrange },
         { key: 'orders', el: tabOrders },
+        { key: 'hero', el: tabHero },
       ];
       tabConfigs.forEach((entry, idx) => {
         entry.el.addEventListener('keydown', (e) => {
@@ -1208,6 +1339,83 @@
             next.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           }
         });
+      });
+    }
+
+    [
+      heroEyebrowInput,
+      heroTitle1Input,
+      heroTitle2Input,
+      heroSubtitleInput,
+      heroCta1Label,
+      heroCta2Label,
+      heroImageInput,
+    ].forEach((inputEl) => {
+      if (inputEl) {
+        inputEl.addEventListener('input', syncHeroLivePreview);
+      }
+    });
+
+    if (heroImagePresetsEl) {
+      heroImagePresetsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-hero-preset]');
+        if (!btn || !heroImageInput) return;
+        heroImageInput.value = btn.dataset.heroPreset;
+        syncHeroLivePreview();
+      });
+    }
+
+    if (heroForm) {
+      heroForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!heroForm.reportValidity()) return;
+
+        const fb = window.JWFirebase;
+        if (!fb || typeof fb.saveHeroContent !== 'function') return;
+
+        const payload = {
+          eyebrow: heroEyebrowInput?.value.trim() || '',
+          titleLine1: heroTitle1Input?.value.trim() || DEFAULT_HERO.titleLine1,
+          titleLine2: heroTitle2Input?.value.trim() || '',
+          subtitle: heroSubtitleInput?.value.trim() || '',
+          image: heroImageInput?.value.trim() || DEFAULT_HERO.image,
+          imageAlt: heroAltInput?.value.trim() || '',
+          primaryCtaLabel: heroCta1Label?.value.trim() || DEFAULT_HERO.primaryCtaLabel,
+          primaryCtaCategory: heroCta1Cat?.value || 'jackets',
+          secondaryCtaLabel: heroCta2Label?.value.trim() || '',
+          secondaryCtaCategory: heroCta2Cat?.value || 'watches',
+        };
+
+        if (heroSaveBtn) heroSaveBtn.disabled = true;
+        setStatus(heroFormStatus, 'Saving Hero Section...');
+        try {
+          await fb.saveHeroContent(payload);
+          setStatus(heroFormStatus, '');
+          showToast('Hero section updated live!');
+        } catch (err) {
+          setStatus(heroFormStatus, fb.formatError(err), true);
+        } finally {
+          if (heroSaveBtn) heroSaveBtn.disabled = false;
+        }
+      });
+    }
+
+    if (heroResetBtn) {
+      heroResetBtn.addEventListener('click', async () => {
+        const fb = window.JWFirebase;
+        if (!fb || typeof fb.resetHeroContent !== 'function') return;
+        heroResetBtn.disabled = true;
+        setStatus(heroFormStatus, 'Resetting to default...');
+        try {
+          await fb.resetHeroContent();
+          populateHeroForm(null);
+          setStatus(heroFormStatus, '');
+          showToast('Hero section reset to default.');
+        } catch (err) {
+          setStatus(heroFormStatus, fb.formatError(err), true);
+        } finally {
+          heroResetBtn.disabled = false;
+        }
       });
     }
 
