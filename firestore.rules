@@ -23,7 +23,7 @@ rules_version = '2';
 //   - price: number (int or float, required, 0..10000000)
 //   - stockStatus: string (required, 'in_stock' | 'low_stock' | 'out_of_stock')
 //   - stockCount: int (required, 0..100000)
-//   - image: string (required, 1..500 chars)
+//   - image: string (required, 1..150000 chars; relative path, HTTPS URL, or base64 image data URI)
 //   - images: list (optional, 1..10 items)
 //   - variants: list (required, 1..20 items)
 //   - variantLabel: string (required, 1..60 chars)
@@ -73,7 +73,7 @@ rules_version = '2';
 //   - titleLine1: string (required, 1..100 chars)
 //   - titleLine2: string (required, 0..100 chars)
 //   - subtitle: string (required, 0..400 chars)
-//   - image: string (required, 1..500 chars)
+//   - image: string (required, 1..260000 chars; relative path, HTTPS URL, or base64 image data URI)
 //   - imageAlt: string (required, 0..250 chars)
 //   - primaryCtaLabel: string (required, 1..50 chars)
 //   - primaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
@@ -139,6 +139,15 @@ service cloud.firestore {
       return listVal is list &&
              listVal.size() >= minSize &&
              listVal.size() <= maxSize;
+    }
+
+    // Validate image value (relative path, HTTPS URL, or compressed base64 image data URI)
+    function isValidImageValue(val, maxLen) {
+      return val is string &&
+             val.size() >= 1 &&
+             val.size() <= maxLen &&
+             (!val.matches('(?is)^\\s*data:.*') ||
+              val.matches('(?i)^data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$'));
     }
 
     // ========================================================================
@@ -298,7 +307,7 @@ service cloud.firestore {
              data.stockCount is int &&
              data.stockCount >= 0 &&
              data.stockCount <= 100000 &&
-             isValidString(data.image, 1, 500) &&
+             isValidImageValue(data.image, 150000) &&
              (!('images' in data) || isValidList(data.images, 1, 10)) &&
              isValidList(data.variants, 1, 20) &&
              isValidString(data.variantLabel, 1, 60) &&
@@ -332,7 +341,7 @@ service cloud.firestore {
              isValidString(data.titleLine1, 1, 100) &&
              isValidString(data.titleLine2, 0, 100) &&
              isValidString(data.subtitle, 0, 400) &&
-             isValidString(data.image, 1, 500) &&
+             isValidImageValue(data.image, 260000) &&
              isValidString(data.imageAlt, 0, 250) &&
              isValidString(data.primaryCtaLabel, 1, 50) &&
              data.primaryCtaCategory is string &&

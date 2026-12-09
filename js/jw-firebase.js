@@ -339,6 +339,18 @@ function normalizeStockStatus(status, stockCount) {
   return 'in_stock';
 }
 
+function sanitizeImageSource(value, maxLen = 150000, fallback = '') {
+  const clean = String(value || '').trim();
+  if (!clean) return fallback;
+  if (clean.startsWith('data:')) {
+    if (!/^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/i.test(clean)) {
+      return fallback;
+    }
+    return clean.length <= maxLen ? clean : fallback;
+  }
+  return clean.slice(0, Math.min(500, maxLen));
+}
+
 function sanitizeProductImages(imagesInput, fallbackImage) {
   const rawList = Array.isArray(imagesInput)
     ? imagesInput
@@ -349,7 +361,7 @@ function sanitizeProductImages(imagesInput, fallbackImage) {
   const seen = new Set();
   const clean = [];
   for (const entry of rawList) {
-    const val = clampString(entry, 500);
+    const val = sanitizeImageSource(entry, 150000, '');
     if (val && !seen.has(val)) {
       seen.add(val);
       clean.push(val);
@@ -357,7 +369,7 @@ function sanitizeProductImages(imagesInput, fallbackImage) {
     if (clean.length >= 10) break;
   }
 
-  const fallback = clampString(fallbackImage || 'images/jw-jacket-1.jpg', 500);
+  const fallback = sanitizeImageSource(fallbackImage || 'images/jw-jacket-1.jpg', 150000, 'images/jw-jacket-1.jpg');
   if (clean.length === 0 && fallback) {
     clean.push(fallback);
   }
@@ -642,7 +654,7 @@ async function saveHeroContent(heroInput) {
     titleLine1: clampString(heroInput.titleLine1 || 'Tailored Outerwear.', 100),
     titleLine2: clampString(heroInput.titleLine2 || '', 100),
     subtitle: clampString(heroInput.subtitle || '', 400),
-    image: clampString(heroInput.image || 'images/jw-hero-banner.jpg', 500),
+    image: sanitizeImageSource(heroInput.image, 260000, 'images/jw-hero-banner.jpg'),
     imageAlt: clampString(heroInput.imageAlt || '', 250),
     primaryCtaLabel: clampString(heroInput.primaryCtaLabel || 'Shop Jackets', 50),
     primaryCtaCategory: sanitizeHeroCategory(heroInput.primaryCtaCategory),

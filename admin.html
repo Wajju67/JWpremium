@@ -527,8 +527,16 @@
 
                 <div class="admin-form-col">
                   <div class="checkout-field">
-                    <label for="hero-image-input">Banner Image Path or URL</label>
-                    <input id="hero-image-input" class="checkout-input" type="text" maxlength="500" required placeholder="images/jw-hero-banner.jpg">
+                    <label for="hero-image-input">Banner Image (Upload, Path, or URL)</label>
+                    <div class="admin-image-add-row">
+                      <input id="hero-image-input" class="checkout-input" type="text" maxlength="500" placeholder="images/jw-hero-banner.jpg or https://...">
+                      <button type="button" id="hero-upload-btn" class="btn btn-outline btn-sm">Upload Photo</button>
+                    </div>
+                    <input id="hero-image-file" type="file" accept="image/*" hidden>
+                    <div id="hero-upload-badge" class="admin-upload-pill" hidden>
+                      <span id="hero-upload-label">Custom photo selected</span>
+                      <button type="button" id="hero-upload-clear" class="admin-upload-pill-clear" aria-label="Clear uploaded banner photo">&times;</button>
+                    </div>
                   </div>
 
                   <div class="admin-image-picker-wrap">
@@ -651,10 +659,19 @@
 
             <div class="admin-form-col">
               <div class="checkout-field">
-                <label for="prod-image">Add Product Image (Path or URL, up to 10)</label>
+                <label for="prod-image-file">Upload Product Photos from Device (up to 10)</label>
+                <div id="prod-upload-dropzone" class="admin-upload-dropzone">
+                  <input id="prod-image-file" type="file" accept="image/*" multiple hidden>
+                  <button type="button" id="prod-upload-btn" class="btn btn-outline btn-sm">Choose Photos</button>
+                  <span class="admin-upload-hint">or drag &amp; drop images here (auto-optimized)</span>
+                </div>
+              </div>
+
+              <div class="checkout-field">
+                <label for="prod-image">Or Add Image Path / URL</label>
                 <div class="admin-image-add-row">
                   <input id="prod-image" class="checkout-input" type="text" maxlength="500" placeholder="images/jw-jacket-1.jpg or https://...">
-                  <button type="button" id="prod-add-image-btn" class="btn btn-outline btn-sm">+ Add Photo</button>
+                  <button type="button" id="prod-add-image-btn" class="btn btn-outline btn-sm">+ Add URL</button>
                 </div>
               </div>
 

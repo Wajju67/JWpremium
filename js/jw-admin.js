@@ -99,6 +99,11 @@
   const heroCta2Label = document.getElementById('hero-cta2-label');
   const heroCta2Cat = document.getElementById('hero-cta2-cat');
   const heroImageInput = document.getElementById('hero-image-input');
+  const heroUploadBtn = document.getElementById('hero-upload-btn');
+  const heroImageFile = document.getElementById('hero-image-file');
+  const heroUploadBadge = document.getElementById('hero-upload-badge');
+  const heroUploadLabel = document.getElementById('hero-upload-label');
+  const heroUploadClear = document.getElementById('hero-upload-clear');
   const heroImagePresetsEl = document.getElementById('hero-image-presets');
   const heroAltInput = document.getElementById('hero-alt-input');
   const heroPreviewImg = document.getElementById('hero-preview-img');
@@ -140,6 +145,9 @@
   const prodSubtitleInput = document.getElementById('prod-subtitle');
   const prodVariantLabelInput = document.getElementById('prod-variant-label');
   const prodVariantsInput = document.getElementById('prod-variants');
+  const prodUploadDropzone = document.getElementById('prod-upload-dropzone');
+  const prodImageFile = document.getElementById('prod-image-file');
+  const prodUploadBtn = document.getElementById('prod-upload-btn');
   const prodImageInput = document.getElementById('prod-image');
   const prodAddImageBtn = document.getElementById('prod-add-image-btn');
   const prodGalleryList = document.getElementById('prod-gallery-list');
@@ -172,6 +180,7 @@
   let idTouchedManually = false;
   let variantsTouchedManually = false;
   let editingGalleryImages = [];
+  let heroUploadedImage = '';
   let toastTimer = null;
 
   function escapeHtml(value) {
@@ -472,6 +481,100 @@
     renderImagePresets();
   }
 
+  const MAX_PRODUCT_IMAGE_CHARS = 140000;
+  const MAX_PRODUCT_GALLERY_BYTES = 750000;
+  const MAX_HERO_IMAGE_CHARS = 240000;
+
+  async function decodeImageSource(file) {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        return await createImageBitmap(file);
+      } catch {
+        // Fallback to Image element
+      }
+    }
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Could not decode this image file.'));
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  async function optimizeUploadedImageFile(
+    file,
+    { maxDimension = 760, maxChars = MAX_PRODUCT_IMAGE_CHARS, targetChars = 75000 } = {}
+  ) {
+    if (!file || !String(file.type || '').startsWith('image/')) {
+      throw new Error('Please choose a valid image file (JPG, PNG, or WebP).');
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      throw new Error('Image is too large (max 20 MB raw file).');
+    }
+
+    const source = await decodeImageSource(file);
+    try {
+      const srcWidth = source.width || source.naturalWidth || 1;
+      const srcHeight = source.height || source.naturalHeight || 1;
+
+      const attempts = [
+        { dim: maxDimension, quality: 0.80 },
+        { dim: Math.round(maxDimension * 0.84), quality: 0.72 },
+        { dim: Math.round(maxDimension * 0.68), quality: 0.64 },
+        { dim: Math.round(maxDimension * 0.54), quality: 0.56 },
+      ];
+
+      let bestDataUrl = '';
+      for (const attempt of attempts) {
+        const scale = Math.min(1, attempt.dim / Math.max(srcWidth, srcHeight));
+        const width = Math.max(1, Math.round(srcWidth * scale));
+        const height = Math.max(1, Math.round(srcHeight * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Browser canvas is unavailable.');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(source, 0, 0, width, height);
+
+        let dataUrl = canvas.toDataURL('image/webp', attempt.quality);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = canvas.toDataURL('image/jpeg', attempt.quality);
+        }
+
+        if (!bestDataUrl || dataUrl.length < bestDataUrl.length) {
+          bestDataUrl = dataUrl;
+        }
+        if (dataUrl.length <= targetChars) {
+          return dataUrl;
+        }
+      }
+
+      if (bestDataUrl && bestDataUrl.length <= maxChars) {
+        return bestDataUrl;
+      }
+      throw new Error('Photo could not be compressed small enough. Try a smaller photo.');
+    } finally {
+      if (typeof source.close === 'function') {
+        source.close();
+      }
+    }
+  }
+
+  function getGalleryPayloadBytes(list) {
+    return (list || []).reduce((sum, item) => sum + String(item || '').length, 0);
+  }
+
   function addGalleryImage(rawUrl) {
     const url = String(rawUrl || '').trim();
     if (!url) return false;
@@ -483,9 +586,57 @@
       showToast(`Maximum ${MAX_PRODUCT_IMAGES} images per product.`);
       return false;
     }
+    if (getGalleryPayloadBytes(editingGalleryImages) + url.length > MAX_PRODUCT_GALLERY_BYTES) {
+      setStatus(
+        editorFormStatus,
+        'Total photo upload size limit reached for this item. Remove a photo or use image URLs.',
+        true
+      );
+      return false;
+    }
     editingGalleryImages.push(url);
     renderGalleryEditor();
     return true;
+  }
+
+  async function handleProductFilesUpload(fileList) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    const remainingSlots = MAX_PRODUCT_IMAGES - editingGalleryImages.length;
+    if (remainingSlots <= 0) {
+      showToast(`Maximum ${MAX_PRODUCT_IMAGES} images per product.`);
+      return;
+    }
+
+    const toProcess = files.slice(0, remainingSlots);
+    if (prodUploadBtn) prodUploadBtn.disabled = true;
+    setStatus(editorFormStatus, `Optimizing ${toProcess.length} photo(s)...`);
+
+    let addedCount = 0;
+    try {
+      for (const file of toProcess) {
+        const dataUrl = await optimizeUploadedImageFile(file, {
+          maxDimension: 760,
+          maxChars: MAX_PRODUCT_IMAGE_CHARS,
+          targetChars: 75000,
+        });
+        if (addGalleryImage(dataUrl)) {
+          addedCount += 1;
+        } else {
+          break;
+        }
+      }
+      if (addedCount > 0) {
+        setStatus(editorFormStatus, '');
+        showToast(`Added ${addedCount} uploaded ${addedCount === 1 ? 'photo' : 'photos'}.`);
+      }
+    } catch (err) {
+      setStatus(editorFormStatus, err?.message || 'Could not process uploaded image.', true);
+    } finally {
+      if (prodUploadBtn) prodUploadBtn.disabled = false;
+      if (prodImageFile) prodImageFile.value = '';
+    }
   }
 
   function promoteGalleryImage(index) {
@@ -1117,8 +1268,42 @@
     ).join('');
   }
 
+  function setHeroUploadedImage(dataUrl) {
+    heroUploadedImage = dataUrl || '';
+    if (heroUploadBadge) {
+      heroUploadBadge.hidden = !heroUploadedImage;
+    }
+    if (heroUploadLabel && heroUploadedImage) {
+      const approxKb = Math.max(1, Math.round((heroUploadedImage.length * 0.75) / 1024));
+      heroUploadLabel.textContent = `Uploaded photo ready (~${approxKb} KB)`;
+    }
+  }
+
+  async function handleHeroFileUpload(file) {
+    if (!file) return;
+    if (heroUploadBtn) heroUploadBtn.disabled = true;
+    setStatus(heroFormStatus, 'Optimizing banner photo...');
+    try {
+      const dataUrl = await optimizeUploadedImageFile(file, {
+        maxDimension: 1280,
+        maxChars: MAX_HERO_IMAGE_CHARS,
+        targetChars: 140000,
+      });
+      setHeroUploadedImage(dataUrl);
+      if (heroImageInput) heroImageInput.value = '';
+      syncHeroLivePreview();
+      setStatus(heroFormStatus, '');
+      showToast('Banner photo optimized and ready to save.');
+    } catch (err) {
+      setStatus(heroFormStatus, err?.message || 'Could not process uploaded banner.', true);
+    } finally {
+      if (heroUploadBtn) heroUploadBtn.disabled = false;
+      if (heroImageFile) heroImageFile.value = '';
+    }
+  }
+
   function syncHeroLivePreview() {
-    const imgUrl = heroImageInput?.value.trim() || DEFAULT_HERO.image;
+    const imgUrl = heroUploadedImage || heroImageInput?.value.trim() || DEFAULT_HERO.image;
     const eyebrow = heroEyebrowInput?.value.trim() || '';
     const line1 = heroTitle1Input?.value.trim() || DEFAULT_HERO.titleLine1;
     const line2 = heroTitle2Input?.value.trim() || '';
@@ -1158,7 +1343,14 @@
     if (heroCta1Cat) heroCta1Cat.value = hero.primaryCtaCategory || 'jackets';
     if (heroCta2Label) heroCta2Label.value = hero.secondaryCtaLabel || '';
     if (heroCta2Cat) heroCta2Cat.value = hero.secondaryCtaCategory || 'watches';
-    if (heroImageInput) heroImageInput.value = hero.image || DEFAULT_HERO.image;
+    const rawImg = hero.image || DEFAULT_HERO.image;
+    if (rawImg.startsWith('data:')) {
+      setHeroUploadedImage(rawImg);
+      if (heroImageInput) heroImageInput.value = '';
+    } else {
+      setHeroUploadedImage('');
+      if (heroImageInput) heroImageInput.value = rawImg;
+    }
     if (heroAltInput) heroAltInput.value = hero.imageAlt || '';
     syncHeroLivePreview();
   }
@@ -1430,14 +1622,38 @@
       heroImageInput,
     ].forEach((inputEl) => {
       if (inputEl) {
-        inputEl.addEventListener('input', syncHeroLivePreview);
+        inputEl.addEventListener('input', () => {
+          if (inputEl === heroImageInput && heroUploadedImage && heroImageInput.value.trim()) {
+            setHeroUploadedImage('');
+          }
+          syncHeroLivePreview();
+        });
       }
     });
+
+    if (heroUploadBtn && heroImageFile) {
+      heroUploadBtn.addEventListener('click', () => heroImageFile.click());
+      heroImageFile.addEventListener('change', () => {
+        const file = heroImageFile.files?.[0];
+        if (file) handleHeroFileUpload(file);
+      });
+    }
+
+    if (heroUploadClear) {
+      heroUploadClear.addEventListener('click', () => {
+        setHeroUploadedImage('');
+        if (heroImageInput && !heroImageInput.value.trim()) {
+          heroImageInput.value = DEFAULT_HERO.image;
+        }
+        syncHeroLivePreview();
+      });
+    }
 
     if (heroImagePresetsEl) {
       heroImagePresetsEl.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-hero-preset]');
         if (!btn || !heroImageInput) return;
+        setHeroUploadedImage('');
         heroImageInput.value = btn.dataset.heroPreset;
         syncHeroLivePreview();
       });
@@ -1448,6 +1664,13 @@
         e.preventDefault();
         if (!heroForm.reportValidity()) return;
 
+        const resolvedHeroImage = heroUploadedImage || heroImageInput?.value.trim() || '';
+        if (!resolvedHeroImage) {
+          setStatus(heroFormStatus, 'Please upload a banner photo or enter an image URL.', true);
+          heroImageInput?.focus();
+          return;
+        }
+
         const fb = window.JWFirebase;
         if (!fb || typeof fb.saveHeroContent !== 'function') return;
 
@@ -1456,7 +1679,7 @@
           titleLine1: heroTitle1Input?.value.trim() || DEFAULT_HERO.titleLine1,
           titleLine2: heroTitle2Input?.value.trim() || '',
           subtitle: heroSubtitleInput?.value.trim() || '',
-          image: heroImageInput?.value.trim() || DEFAULT_HERO.image,
+          image: resolvedHeroImage,
           imageAlt: heroAltInput?.value.trim() || '',
           primaryCtaLabel: heroCta1Label?.value.trim() || DEFAULT_HERO.primaryCtaLabel,
           primaryCtaCategory: heroCta1Cat?.value || 'jackets',
@@ -1671,6 +1894,36 @@
         const qty = Number(prodStockCountInput.value);
         if (Number.isFinite(qty) && qty <= 0) {
           prodStockStatusInput.value = 'out_of_stock';
+        }
+      });
+    }
+
+    if (prodUploadBtn && prodImageFile) {
+      prodUploadBtn.addEventListener('click', () => prodImageFile.click());
+      prodImageFile.addEventListener('change', () => {
+        if (prodImageFile.files?.length) {
+          handleProductFilesUpload(prodImageFile.files);
+        }
+      });
+    }
+
+    if (prodUploadDropzone) {
+      ['dragenter', 'dragover'].forEach((evtName) => {
+        prodUploadDropzone.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          prodUploadDropzone.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evtName) => {
+        prodUploadDropzone.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          prodUploadDropzone.classList.remove('is-dragover');
+        });
+      });
+      prodUploadDropzone.addEventListener('drop', (e) => {
+        const droppedFiles = e.dataTransfer?.files;
+        if (droppedFiles?.length) {
+          handleProductFilesUpload(droppedFiles);
         }
       });
     }
