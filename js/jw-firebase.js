@@ -339,6 +339,31 @@ function normalizeStockStatus(status, stockCount) {
   return 'in_stock';
 }
 
+function sanitizeProductImages(imagesInput, fallbackImage) {
+  const rawList = Array.isArray(imagesInput)
+    ? imagesInput
+    : String(imagesInput || '')
+        .split(/[\n,]/)
+        .map((s) => s.trim());
+
+  const seen = new Set();
+  const clean = [];
+  for (const entry of rawList) {
+    const val = clampString(entry, 500);
+    if (val && !seen.has(val)) {
+      seen.add(val);
+      clean.push(val);
+    }
+    if (clean.length >= 10) break;
+  }
+
+  const fallback = clampString(fallbackImage || 'images/jw-jacket-1.jpg', 500);
+  if (clean.length === 0 && fallback) {
+    clean.push(fallback);
+  }
+  return clean;
+}
+
 function sanitizeProductPayload(input, docId) {
   const category = input.category === 'watches' ? 'watches' : 'jackets';
   const categoryLabel =
@@ -381,6 +406,9 @@ function sanitizeProductPayload(input, docId) {
     ? Math.min(100000, Math.max(0, Math.floor(parsedSort)))
     : 0;
 
+  const images = sanitizeProductImages(input.images, input.image);
+  const primaryImage = images[0] || 'images/jw-jacket-1.jpg';
+
   return {
     id: clampString(docId || input.id, 80),
     category,
@@ -391,7 +419,8 @@ function sanitizeProductPayload(input, docId) {
     price,
     stockStatus,
     stockCount,
-    image: clampString(input.image || 'images/jw-jacket-1.jpg', 500),
+    image: primaryImage,
+    images,
     variants,
     variantLabel:
       clampString(input.variantLabel, 60) ||
@@ -410,9 +439,12 @@ function mapProductSnapshot(snapshot) {
       data.createdAt && typeof data.createdAt.toMillis === 'function'
         ? data.createdAt.toMillis()
         : 0;
+    const images = sanitizeProductImages(data.images, data.image);
     items.push({
       ...data,
       id: data.id || docSnap.id,
+      image: images[0] || data.image || 'images/jw-jacket-1.jpg',
+      images,
       stockStatus: normalizeStockStatus(data.stockStatus, data.stockCount),
       stockCount: typeof data.stockCount === 'number' ? data.stockCount : 12,
       sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,

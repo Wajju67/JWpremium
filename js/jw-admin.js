@@ -141,7 +141,9 @@
   const prodVariantLabelInput = document.getElementById('prod-variant-label');
   const prodVariantsInput = document.getElementById('prod-variants');
   const prodImageInput = document.getElementById('prod-image');
-  const prodImagePreview = document.getElementById('prod-image-preview');
+  const prodAddImageBtn = document.getElementById('prod-add-image-btn');
+  const prodGalleryList = document.getElementById('prod-gallery-list');
+  const prodGalleryCount = document.getElementById('prod-gallery-count');
   const imagePresetsEl = document.getElementById('admin-image-presets');
   const prodDescriptionInput = document.getElementById('prod-description');
   const prodHighlightsInput = document.getElementById('prod-highlights');
@@ -169,6 +171,7 @@
   let pendingDeleteId = null;
   let idTouchedManually = false;
   let variantsTouchedManually = false;
+  let editingGalleryImages = [];
   let toastTimer = null;
 
   function escapeHtml(value) {
@@ -323,6 +326,9 @@
         const safeImage = escapeHtml(item.image || 'images/jw-jacket-1.jpg');
         const safeCategory = escapeHtml(item.categoryLabel || item.category);
         const badgeText = item.badge ? ` · ${escapeHtml(item.badge)}` : '';
+        const photoCount = Array.isArray(item.images) && item.images.length > 1
+          ? ` · ${item.images.length} photos`
+          : '';
         const stockStatus = item.stockStatus || 'in_stock';
         const stockCount = typeof item.stockCount === 'number' ? item.stockCount : 12;
 
@@ -333,7 +339,7 @@
                 <img class="admin-item-thumb" src="${safeImage}" alt="${safeName}" width="48" height="62" loading="lazy">
                 <div>
                   <span class="admin-item-name">${safeName}</span>
-                  <span class="admin-item-meta">${safeCategory}${badgeText}</span>
+                  <span class="admin-item-meta">${safeCategory}${badgeText}${photoCount}</span>
                 </div>
               </div>
             </th>
@@ -407,15 +413,17 @@
       .join('');
   }
 
-  function renderImagePresets(selectedPath) {
+  const MAX_PRODUCT_IMAGES = 10;
+
+  function renderImagePresets() {
     if (!imagePresetsEl) return;
     imagePresetsEl.innerHTML = PRESET_IMAGES.map(
       (preset) => `
         <button
           type="button"
-          class="admin-preset-btn ${selectedPath === preset.path ? 'is-selected' : ''}"
+          class="admin-preset-btn ${editingGalleryImages.includes(preset.path) ? 'is-selected' : ''}"
           data-preset-image="${escapeHtml(preset.path)}"
-          aria-label="Choose ${escapeHtml(preset.label)}"
+          aria-label="Add ${escapeHtml(preset.label)}"
         >
           <img src="${escapeHtml(preset.path)}" alt="${escapeHtml(preset.label)}" width="80" height="106">
         </button>
@@ -423,10 +431,74 @@
     ).join('');
   }
 
-  function syncPreviewImage(url) {
-    if (!prodImagePreview) return;
-    prodImagePreview.src = url || 'images/jw-jacket-1.jpg';
-    renderImagePresets(url);
+  function renderGalleryEditor() {
+    if (prodGalleryCount) {
+      prodGalleryCount.textContent = `${editingGalleryImages.length} / ${MAX_PRODUCT_IMAGES}`;
+    }
+    if (prodGalleryList) {
+      if (editingGalleryImages.length === 0) {
+        prodGalleryList.innerHTML = '<p class="admin-helper-text">No images yet. Add a URL above or pick a preset below.</p>';
+      } else {
+        prodGalleryList.innerHTML = editingGalleryImages
+          .map((url, idx) => {
+            const safeUrl = escapeHtml(url);
+            const isMain = idx === 0;
+            return `
+              <div class="admin-gallery-card ${isMain ? 'is-primary' : ''}">
+                <img class="admin-gallery-thumb" src="${safeUrl}" alt="Product photo ${idx + 1}" width="120" height="160">
+                ${isMain ? '<span class="admin-gallery-badge">Main</span>' : ''}
+                <button
+                  type="button"
+                  class="admin-gallery-remove"
+                  data-gallery-remove="${idx}"
+                  aria-label="Remove photo ${idx + 1}"
+                >&times;</button>
+                ${
+                  isMain
+                    ? ''
+                    : `<button
+                        type="button"
+                        class="admin-gallery-make-main"
+                        data-gallery-main="${idx}"
+                        aria-label="Set photo ${idx + 1} as main"
+                      >Set Main</button>`
+                }
+              </div>
+            `;
+          })
+          .join('');
+      }
+    }
+    renderImagePresets();
+  }
+
+  function addGalleryImage(rawUrl) {
+    const url = String(rawUrl || '').trim();
+    if (!url) return false;
+    if (editingGalleryImages.includes(url)) {
+      showToast('That photo is already in the gallery.');
+      return false;
+    }
+    if (editingGalleryImages.length >= MAX_PRODUCT_IMAGES) {
+      showToast(`Maximum ${MAX_PRODUCT_IMAGES} images per product.`);
+      return false;
+    }
+    editingGalleryImages.push(url);
+    renderGalleryEditor();
+    return true;
+  }
+
+  function promoteGalleryImage(index) {
+    if (index <= 0 || index >= editingGalleryImages.length) return;
+    const [picked] = editingGalleryImages.splice(index, 1);
+    editingGalleryImages.unshift(picked);
+    renderGalleryEditor();
+  }
+
+  function removeGalleryImage(index) {
+    if (index < 0 || index >= editingGalleryImages.length) return;
+    editingGalleryImages.splice(index, 1);
+    renderGalleryEditor();
   }
 
   function syncPositionControls() {
@@ -465,10 +537,11 @@
     prodSubtitleInput.value = '';
     prodVariantLabelInput.value = 'Select Size';
     prodVariantsInput.value = 'S, M, L, XL';
-    prodImageInput.value = 'images/jw-jacket-1.jpg';
+    prodImageInput.value = '';
     prodDescriptionInput.value = '';
     prodHighlightsInput.value = '';
-    syncPreviewImage(prodImageInput.value);
+    editingGalleryImages = ['images/jw-jacket-1.jpg'];
+    renderGalleryEditor();
 
     editorDialog.showModal();
   }
@@ -508,12 +581,17 @@
     prodVariantLabelInput.value =
       product.variantLabel || (prodCategoryInput.value === 'watches' ? 'Select Strap' : 'Select Size');
     prodVariantsInput.value = Array.isArray(product.variants) ? product.variants.join(', ') : '';
-    prodImageInput.value = product.image || 'images/jw-jacket-1.jpg';
+    prodImageInput.value = '';
     prodDescriptionInput.value = product.description || '';
     prodHighlightsInput.value = Array.isArray(product.highlights)
       ? product.highlights.join('\n')
       : '';
-    syncPreviewImage(prodImageInput.value);
+    const initialImages =
+      Array.isArray(product.images) && product.images.length
+        ? product.images.filter(Boolean)
+        : [product.image || 'images/jw-jacket-1.jpg'];
+    editingGalleryImages = Array.from(new Set(initialImages)).slice(0, MAX_PRODUCT_IMAGES);
+    renderGalleryEditor();
 
     editorDialog.showModal();
   }
@@ -1597,9 +1675,21 @@
       });
     }
 
+    if (prodAddImageBtn) {
+      prodAddImageBtn.addEventListener('click', () => {
+        if (addGalleryImage(prodImageInput?.value)) {
+          prodImageInput.value = '';
+        }
+      });
+    }
+
     if (prodImageInput) {
-      prodImageInput.addEventListener('input', () => {
-        syncPreviewImage(prodImageInput.value.trim());
+      prodImageInput.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (addGalleryImage(prodImageInput.value)) {
+          prodImageInput.value = '';
+        }
       });
     }
 
@@ -1607,8 +1697,21 @@
       imagePresetsEl.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-preset-image]');
         if (!btn) return;
-        prodImageInput.value = btn.dataset.presetImage;
-        syncPreviewImage(prodImageInput.value);
+        addGalleryImage(btn.dataset.presetImage);
+      });
+    }
+
+    if (prodGalleryList) {
+      prodGalleryList.addEventListener('click', (e) => {
+        const removeBtn = e.target.closest('[data-gallery-remove]');
+        if (removeBtn) {
+          removeGalleryImage(Number(removeBtn.dataset.galleryRemove));
+          return;
+        }
+        const mainBtn = e.target.closest('[data-gallery-main]');
+        if (mainBtn) {
+          promoteGalleryImage(Number(mainBtn.dataset.galleryMain));
+        }
       });
     }
 
@@ -1623,6 +1726,18 @@
 
         const fb = window.JWFirebase;
         if (!fb) return;
+
+        const pendingImageUrl = prodImageInput?.value.trim() || '';
+        if (pendingImageUrl) {
+          addGalleryImage(pendingImageUrl);
+          prodImageInput.value = '';
+        }
+
+        if (editingGalleryImages.length === 0) {
+          setStatus(editorFormStatus, 'Please add at least 1 product image.', true);
+          prodImageInput?.focus();
+          return;
+        }
 
         const isCreate = editModeInput.value === 'create';
         const cleanId = slugify(prodIdInput.value);
@@ -1660,7 +1775,8 @@
           price: Number(prodPriceInput.value),
           stockStatus: prodStockStatusInput.value,
           stockCount: Number(prodStockCountInput.value),
-          image: prodImageInput.value.trim(),
+          image: editingGalleryImages[0],
+          images: [...editingGalleryImages],
           variantLabel: prodVariantLabelInput.value.trim(),
           variants: prodVariantsInput.value,
           description: prodDescriptionInput.value.trim(),

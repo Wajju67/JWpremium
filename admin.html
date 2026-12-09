@@ -651,17 +651,21 @@
 
             <div class="admin-form-col">
               <div class="checkout-field">
-                <label for="prod-image">Image Path or URL</label>
-                <input id="prod-image" class="checkout-input" type="text" maxlength="500" placeholder="images/jw-jacket-1.jpg or https://..." required>
+                <label for="prod-image">Add Product Image (Path or URL, up to 10)</label>
+                <div class="admin-image-add-row">
+                  <input id="prod-image" class="checkout-input" type="text" maxlength="500" placeholder="images/jw-jacket-1.jpg or https://...">
+                  <button type="button" id="prod-add-image-btn" class="btn btn-outline btn-sm">+ Add Photo</button>
+                </div>
               </div>
 
               <div class="admin-image-picker-wrap">
-                <span class="admin-picker-label">Quick-pick local photo from <code>images/</code></span>
+                <span class="admin-picker-label">Click local photos from <code>images/</code> to add to gallery</span>
                 <div id="admin-image-presets" class="admin-image-presets"></div>
               </div>
 
-              <div class="admin-image-preview-card">
-                <img id="prod-image-preview" src="images/jw-jacket-1.jpg" alt="Selected product preview" width="240" height="320">
+              <div class="admin-image-picker-wrap">
+                <span class="admin-picker-label">Product Gallery (<span id="prod-gallery-count">1</span>/10) — First photo is the cover</span>
+                <div id="prod-gallery-list" class="admin-gallery-list"></div>
               </div>
 
               <div class="checkout-field">

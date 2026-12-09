@@ -16,6 +16,8 @@
     cart: loadJson(STORAGE_KEYS.cart, []),
     wishlist: loadJson(STORAGE_KEYS.wishlist, []),
     quickViewProductId: null,
+    quickViewImages: [],
+    quickViewImageIndex: 0,
     selectedVariant: null,
     toastTimer: null,
   };
@@ -176,16 +178,32 @@
 
       const safeId = escapeHtml(product.id);
       const safeName = escapeHtml(product.name);
+      const primaryImage = escapeHtml(
+        (Array.isArray(product.images) && product.images[0]) || product.image || 'images/jw-jacket-1.jpg'
+      );
+      const secondaryImage =
+        Array.isArray(product.images) && product.images.length > 1 && product.images[1]
+          ? `<img
+            class="product-media-secondary"
+            src="${escapeHtml(product.images[1])}"
+            alt=""
+            width="600"
+            height="800"
+            loading="lazy"
+            aria-hidden="true"
+          >`
+          : '';
 
       card.innerHTML = `
         <div class="product-media">
           <img
-            src="${escapeHtml(product.image)}"
+            src="${primaryImage}"
             alt="${safeName}"
             width="600"
             height="800"
             loading="lazy"
           >
+          ${secondaryImage}
           ${badgeMarkup}
           <button
             type="button"
@@ -479,6 +497,23 @@
   /* --------------------------------------------------------------------------
      Quick View Modal
      -------------------------------------------------------------------------- */
+  function setQuickViewImage(index) {
+    const images = state.quickViewImages || [];
+    if (images.length === 0) return;
+    const nextIndex = ((index % images.length) + images.length) % images.length;
+    state.quickViewImageIndex = nextIndex;
+
+    const mainImg = document.getElementById('qv-main-image');
+    if (mainImg) {
+      mainImg.src = images[nextIndex];
+    }
+    document.querySelectorAll('.qv-thumb-btn').forEach((btn) => {
+      const isSelected = Number(btn.dataset.imgIndex) === nextIndex;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    });
+  }
+
   function openQuickView(productId) {
     const product = getProductById(productId);
     if (!product) return;
@@ -487,9 +522,15 @@
       ? product.variants
       : ['Standard'];
     const highlights = Array.isArray(product.highlights) ? product.highlights : [];
+    const images =
+      Array.isArray(product.images) && product.images.length
+        ? product.images.filter(Boolean)
+        : [product.image || 'images/jw-jacket-1.jpg'];
     const stock = getStockInfo(product);
 
     state.quickViewProductId = product.id;
+    state.quickViewImages = images;
+    state.quickViewImageIndex = 0;
     state.selectedVariant = variants[0];
 
     const body = document.getElementById('quick-view-body');
@@ -499,11 +540,46 @@
     const safeId = escapeHtml(product.id);
     const safeName = escapeHtml(product.name);
     const safeVariantLabel = escapeHtml(product.variantLabel || 'Select Option');
+    const hasMultiImages = images.length > 1;
 
     body.innerHTML = `
       <div class="quick-view-grid">
-        <div class="quick-view-media">
-          <img src="${escapeHtml(product.image)}" alt="${safeName}" width="600" height="800">
+        <div class="quick-view-media-wrap">
+          <div class="quick-view-media">
+            <img id="qv-main-image" src="${escapeHtml(images[0])}" alt="${safeName}" width="600" height="800">
+            ${
+              hasMultiImages
+                ? `
+                  <button type="button" class="qv-nav-btn qv-nav-btn--prev" data-action="qv-prev-img" aria-label="Previous photo">&lsaquo;</button>
+                  <button type="button" class="qv-nav-btn qv-nav-btn--next" data-action="qv-next-img" aria-label="Next photo">&rsaquo;</button>
+                `
+                : ''
+            }
+          </div>
+          ${
+            hasMultiImages
+              ? `
+                <div class="qv-thumbs" role="group" aria-label="Product photos">
+                  ${images
+                    .map(
+                      (imgUrl, idx) => `
+                        <button
+                          type="button"
+                          class="qv-thumb-btn ${idx === 0 ? 'is-selected' : ''}"
+                          data-action="qv-pick-img"
+                          data-img-index="${idx}"
+                          aria-label="View photo ${idx + 1} of ${images.length}"
+                          aria-pressed="${idx === 0 ? 'true' : 'false'}"
+                        >
+                          <img src="${escapeHtml(imgUrl)}" alt="" width="80" height="106">
+                        </button>
+                      `
+                    )
+                    .join('')}
+                </div>
+              `
+              : ''
+          }
         </div>
         <div>
           <div class="qv-meta-row">
@@ -706,6 +782,15 @@
         document.querySelectorAll('.variant-pill').forEach((pill) => {
           pill.classList.toggle('is-selected', pill === target);
         });
+        break;
+      case 'qv-prev-img':
+        setQuickViewImage(state.quickViewImageIndex - 1);
+        break;
+      case 'qv-next-img':
+        setQuickViewImage(state.quickViewImageIndex + 1);
+        break;
+      case 'qv-pick-img':
+        setQuickViewImage(Number(target.dataset.imgIndex || 0));
         break;
       case 'qv-add-to-bag':
         if (state.quickViewProductId) {

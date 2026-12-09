@@ -24,6 +24,7 @@ rules_version = '2';
 //   - stockStatus: string (required, 'in_stock' | 'low_stock' | 'out_of_stock')
 //   - stockCount: int (required, 0..100000)
 //   - image: string (required, 1..500 chars)
+//   - images: list (optional, 1..10 items)
 //   - variants: list (required, 1..20 items)
 //   - variantLabel: string (required, 1..60 chars)
 //   - description: string (required, 0..1500 chars)
@@ -240,7 +241,7 @@ service cloud.firestore {
 
     // Validate product catalog & inventory document schema, types, and bounds
     function isValidProduct(data, productId) {
-      let allowedFields = [
+      let requiredFields = [
         'id',
         'category',
         'categoryLabel',
@@ -259,8 +260,28 @@ service cloud.firestore {
         'createdAt',
         'updatedAt'
       ];
+      let allowedFields = [
+        'id',
+        'category',
+        'categoryLabel',
+        'badge',
+        'name',
+        'subtitle',
+        'price',
+        'stockStatus',
+        'stockCount',
+        'image',
+        'images',
+        'variants',
+        'variantLabel',
+        'description',
+        'highlights',
+        'sortOrder',
+        'createdAt',
+        'updatedAt'
+      ];
       return hasOnlyAllowedFields(data, allowedFields) &&
-             hasRequiredFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
              isValidString(data.id, 1, 80) &&
              data.id == productId &&
              data.category is string &&
@@ -278,6 +299,7 @@ service cloud.firestore {
              data.stockCount >= 0 &&
              data.stockCount <= 100000 &&
              isValidString(data.image, 1, 500) &&
+             (!('images' in data) || isValidList(data.images, 1, 10)) &&
              isValidList(data.variants, 1, 20) &&
              isValidString(data.variantLabel, 1, 60) &&
              isValidString(data.description, 0, 1500) &&
