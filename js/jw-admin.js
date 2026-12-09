@@ -10,6 +10,7 @@
     { path: 'images/jw-watch-2.jpg', label: 'Watch 2' },
     { path: 'images/jw-watch-3.jpg', label: 'Watch 3' },
     { path: 'images/jw-watch-4.jpg', label: 'Watch 4' },
+    { path: 'images/jw-Gunderao.jpg', label: 'Gunderao' },
   ];
 
   const views = {
