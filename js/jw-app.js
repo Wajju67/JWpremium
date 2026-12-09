@@ -229,11 +229,25 @@
       grid.appendChild(card);
     }
 
-    // Update filter tab active state
+    // Update filter tab active state and live counts
+    const counts = {
+      all: PRODUCTS.length,
+      jackets: PRODUCTS.filter((p) => p.category === 'jackets').length,
+      watches: PRODUCTS.filter((p) => p.category === 'watches').length,
+    };
+    const labels = {
+      all: 'All Pieces',
+      jackets: 'Jackets',
+      watches: 'Watches',
+    };
     document.querySelectorAll('.filter-tab[data-filter]').forEach((btn) => {
-      const active = btn.dataset.filter === state.category;
+      const key = btn.dataset.filter;
+      const active = key === state.category;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
+      if (key in counts) {
+        btn.textContent = `${labels[key]} (${counts[key]})`;
+      }
     });
   }
 

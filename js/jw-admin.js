@@ -49,11 +49,19 @@
 
   const inventoryHeaderActions = document.getElementById('inventory-header-actions');
   const tabInventory = document.getElementById('tab-inventory');
+  const tabArrange = document.getElementById('tab-arrange');
   const tabOrders = document.getElementById('tab-orders');
   const tabInventoryCount = document.getElementById('tab-inventory-count');
   const tabOrdersCount = document.getElementById('tab-orders-count');
   const panelInventory = document.getElementById('panel-inventory');
+  const panelArrange = document.getElementById('panel-arrange');
   const panelOrders = document.getElementById('panel-orders');
+
+  const arrangeList = document.getElementById('arrange-list');
+  const arrangeCategoryFilter = document.getElementById('arrange-category-filter');
+  const arrangeSaveBtn = document.getElementById('arrange-save-btn');
+  const arrangeResetBtn = document.getElementById('arrange-reset-btn');
+  const arrangeDirtyStatus = document.getElementById('arrange-dirty-status');
 
   const searchInput = document.getElementById('admin-search-input');
   const categoryFilter = document.getElementById('admin-category-filter');
@@ -80,6 +88,9 @@
   const prodStockStatusInput = document.getElementById('prod-stock-status');
   const prodStockCountInput = document.getElementById('prod-stock-count');
   const prodIdInput = document.getElementById('prod-id');
+  const prodPositionMode = document.getElementById('prod-position-mode');
+  const prodPositionCustomWrap = document.getElementById('prod-position-custom-wrap');
+  const prodPositionNum = document.getElementById('prod-position-num');
   const prodSubtitleInput = document.getElementById('prod-subtitle');
   const prodVariantLabelInput = document.getElementById('prod-variant-label');
   const prodVariantsInput = document.getElementById('prod-variants');
@@ -103,6 +114,9 @@
 
   let allProducts = [];
   let allOrders = [];
+  let arrangeOrderIds = [];
+  let arrangeDirty = false;
+  let dragSourceId = null;
   let unsubscribeProducts = null;
   let unsubscribeOrders = null;
   let pendingDeleteId = null;
@@ -368,6 +382,11 @@
     renderImagePresets(url);
   }
 
+  function syncPositionControls() {
+    if (!prodPositionMode || !prodPositionCustomWrap) return;
+    prodPositionCustomWrap.hidden = prodPositionMode.value !== 'custom';
+  }
+
   function openCreateDialog() {
     if (!editorDialog) return;
     editModeInput.value = 'create';
@@ -380,6 +399,13 @@
 
     const maxSort = allProducts.reduce((max, p) => Math.max(max, Number(p.sortOrder || 0)), 0);
     editSortOrderInput.value = String(maxSort + 1);
+
+    if (prodPositionMode) prodPositionMode.value = 'end';
+    if (prodPositionNum) {
+      prodPositionNum.max = String(allProducts.length + 1);
+      prodPositionNum.value = String(allProducts.length + 1);
+    }
+    syncPositionControls();
 
     prodNameInput.value = '';
     prodCategoryInput.value = 'jackets';
@@ -412,6 +438,14 @@
     idTouchedManually = true;
     variantsTouchedManually = true;
     editSortOrderInput.value = String(Number(product.sortOrder || 0));
+
+    const currentPos = Math.max(1, allProducts.findIndex((p) => p.id === product.id) + 1);
+    if (prodPositionMode) prodPositionMode.value = 'custom';
+    if (prodPositionNum) {
+      prodPositionNum.max = String(Math.max(1, allProducts.length));
+      prodPositionNum.value = String(currentPos);
+    }
+    syncPositionControls();
 
     prodNameInput.value = product.name || '';
     prodCategoryInput.value = product.category === 'watches' ? 'watches' : 'jackets';
@@ -519,18 +553,207 @@
   }
 
   function switchAdminTab(tabName) {
-    const isOrders = tabName === 'orders';
-    if (tabInventory) {
-      tabInventory.setAttribute('aria-selected', String(!isOrders));
-      tabInventory.tabIndex = isOrders ? -1 : 0;
+    const activeTab =
+      tabName === 'orders' ? 'orders' : tabName === 'arrange' ? 'arrange' : 'inventory';
+    const tabsMap = [
+      { key: 'inventory', btn: tabInventory, panel: panelInventory },
+      { key: 'arrange', btn: tabArrange, panel: panelArrange },
+      { key: 'orders', btn: tabOrders, panel: panelOrders },
+    ];
+
+    for (const entry of tabsMap) {
+      const selected = entry.key === activeTab;
+      if (entry.btn) {
+        entry.btn.setAttribute('aria-selected', String(selected));
+        entry.btn.tabIndex = selected ? 0 : -1;
+      }
+      if (entry.panel) {
+        entry.panel.hidden = !selected;
+      }
     }
-    if (tabOrders) {
-      tabOrders.setAttribute('aria-selected', String(isOrders));
-      tabOrders.tabIndex = isOrders ? 0 : -1;
+
+    if (inventoryHeaderActions) {
+      inventoryHeaderActions.hidden = activeTab !== 'inventory';
     }
-    if (panelInventory) panelInventory.hidden = isOrders;
-    if (panelOrders) panelOrders.hidden = !isOrders;
-    if (inventoryHeaderActions) inventoryHeaderActions.hidden = isOrders;
+  }
+
+  function syncArrangeDirtyUI() {
+    if (arrangeSaveBtn) arrangeSaveBtn.disabled = !arrangeDirty;
+    if (arrangeResetBtn) arrangeResetBtn.hidden = !arrangeDirty;
+    if (arrangeDirtyStatus) {
+      arrangeDirtyStatus.classList.toggle('is-dirty', arrangeDirty);
+      arrangeDirtyStatus.textContent = arrangeDirty
+        ? 'Unsaved order changes — click Save Display Order to apply to your store.'
+        : 'Storefront order is up to date.';
+    }
+  }
+
+  function syncArrangeOrderFromProducts(force = false) {
+    if (arrangeDirty && !force) return;
+    arrangeOrderIds = allProducts.map((p) => p.id);
+    arrangeDirty = false;
+    syncArrangeDirtyUI();
+    renderArrangeList();
+  }
+
+  function getStockLabel(product) {
+    if (product.stockStatus === 'out_of_stock') return 'Out of Stock';
+    if (product.stockStatus === 'low_stock') return 'Low Stock';
+    return 'In Stock';
+  }
+
+  function renderArrangeList() {
+    if (!arrangeList) return;
+    if (allProducts.length === 0) {
+      arrangeList.innerHTML =
+        '<li class="admin-table-empty">No products in Cloud Firestore yet. Import or add items first.</li>';
+      return;
+    }
+
+    const filterCat = arrangeCategoryFilter?.value || 'all';
+    const byId = new Map(allProducts.map((p) => [p.id, p]));
+    const orderedProducts = arrangeOrderIds.map((id) => byId.get(id)).filter(Boolean);
+    for (const p of allProducts) {
+      if (!arrangeOrderIds.includes(p.id)) {
+        orderedProducts.push(p);
+        arrangeOrderIds.push(p.id);
+      }
+    }
+
+    const visible = orderedProducts
+      .map((product, fullIdx) => ({ product, fullIdx }))
+      .filter(({ product }) => filterCat === 'all' || product.category === filterCat);
+
+    if (visible.length === 0) {
+      arrangeList.innerHTML = '<li class="admin-table-empty">No items in this category.</li>';
+      return;
+    }
+
+    const totalCount = orderedProducts.length;
+    arrangeList.innerHTML = visible
+      .map(({ product, fullIdx }, visibleIdx) => {
+        const safeId = escapeHtml(product.id);
+        const safeName = escapeHtml(product.name);
+        const safeImg = escapeHtml(product.image || 'images/jw-jacket-1.jpg');
+        const stockLabel = getStockLabel(product);
+        const isFirst = visibleIdx === 0;
+        const isLast = visibleIdx === visible.length - 1;
+
+        return `
+          <li class="arrange-row" draggable="true" data-arrange-id="${safeId}">
+            <span class="arrange-handle" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
+            <div class="arrange-pos-group">
+              <span class="arrange-pos-label">#</span>
+              <input
+                type="number"
+                class="arrange-pos-input"
+                min="1"
+                max="${totalCount}"
+                step="1"
+                value="${fullIdx + 1}"
+                data-arrange-pos="${safeId}"
+                aria-label="Display slot number for ${safeName}"
+              >
+            </div>
+            <div class="admin-item-cell">
+              <img class="admin-item-thumb" src="${safeImg}" alt="${safeName}" width="48" height="62" loading="lazy">
+              <div>
+                <span class="admin-item-name">${safeName}</span>
+                <span class="admin-item-meta">${escapeHtml(product.categoryLabel || product.category)} · ${formatMoney(product.price)} · ${escapeHtml(stockLabel)}</span>
+              </div>
+            </div>
+            <div class="arrange-controls">
+              <button
+                type="button"
+                class="arrange-move-btn"
+                data-arrange-move="top"
+                data-id="${safeId}"
+                aria-label="Move ${safeName} to first position"
+                ${fullIdx === 0 ? 'disabled' : ''}
+              >
+                Top
+              </button>
+              <button
+                type="button"
+                class="arrange-move-btn"
+                data-arrange-move="up"
+                data-id="${safeId}"
+                aria-label="Move ${safeName} up"
+                ${isFirst ? 'disabled' : ''}
+              >
+                &uarr; Up
+              </button>
+              <button
+                type="button"
+                class="arrange-move-btn"
+                data-arrange-move="down"
+                data-id="${safeId}"
+                aria-label="Move ${safeName} down"
+                ${isLast ? 'disabled' : ''}
+              >
+                &darr; Down
+              </button>
+            </div>
+          </li>
+        `;
+      })
+      .join('');
+  }
+
+  function moveArrangeItemTo(productId, targetFullIndex) {
+    const currentIdx = arrangeOrderIds.indexOf(productId);
+    if (currentIdx === -1) return;
+    const bounded = Math.max(0, Math.min(arrangeOrderIds.length - 1, targetFullIndex));
+    if (bounded === currentIdx) return;
+
+    const [moved] = arrangeOrderIds.splice(currentIdx, 1);
+    arrangeOrderIds.splice(bounded, 0, moved);
+    arrangeDirty = true;
+    syncArrangeDirtyUI();
+    renderArrangeList();
+  }
+
+  function moveArrangeRelative(productId, direction) {
+    if (direction === 'top') {
+      moveArrangeItemTo(productId, 0);
+      return;
+    }
+
+    const filterCat = arrangeCategoryFilter?.value || 'all';
+    const byId = new Map(allProducts.map((p) => [p.id, p]));
+    const visibleIndices = arrangeOrderIds
+      .map((id, idx) => ({ id, idx, product: byId.get(id) }))
+      .filter((entry) => entry.product && (filterCat === 'all' || entry.product.category === filterCat));
+
+    const posInVisible = visibleIndices.findIndex((entry) => entry.id === productId);
+    if (posInVisible === -1) return;
+
+    const neighborPos = direction === 'up' ? posInVisible - 1 : posInVisible + 1;
+    if (neighborPos < 0 || neighborPos >= visibleIndices.length) return;
+
+    const targetFullIndex = visibleIndices[neighborPos].idx;
+    moveArrangeItemTo(productId, targetFullIndex);
+  }
+
+  async function saveArrangeOrder() {
+    const fb = window.JWFirebase;
+    if (!fb || typeof fb.saveProductOrder !== 'function' || arrangeOrderIds.length === 0) return;
+
+    if (arrangeSaveBtn) {
+      arrangeSaveBtn.disabled = true;
+      arrangeSaveBtn.textContent = 'Saving...';
+    }
+    try {
+      await fb.saveProductOrder(arrangeOrderIds);
+      arrangeDirty = false;
+      syncArrangeDirtyUI();
+      showToast('Storefront display order saved!');
+    } catch (err) {
+      showToast(fb.formatError(err));
+      if (arrangeSaveBtn) arrangeSaveBtn.disabled = false;
+    } finally {
+      if (arrangeSaveBtn) arrangeSaveBtn.textContent = 'Save Display Order';
+    }
   }
 
   function getFilteredOrders() {
@@ -767,6 +990,7 @@
         allProducts = products;
         renderKpis();
         renderTable();
+        syncArrangeOrderFromProducts();
       },
       (err) => {
         if (tableBody) {
@@ -956,28 +1180,122 @@
       ctrl.addEventListener(ctrl.tagName === 'INPUT' ? 'input' : 'change', renderTable);
     });
 
-    if (tabInventory && tabOrders) {
+    if (tabInventory && tabArrange && tabOrders) {
       tabInventory.addEventListener('click', () => switchAdminTab('inventory'));
+      tabArrange.addEventListener('click', () => switchAdminTab('arrange'));
       tabOrders.addEventListener('click', () => switchAdminTab('orders'));
 
-      const tabButtons = [tabInventory, tabOrders];
-      tabButtons.forEach((btn, idx) => {
-        btn.addEventListener('keydown', (e) => {
+      const tabConfigs = [
+        { key: 'inventory', el: tabInventory },
+        { key: 'arrange', el: tabArrange },
+        { key: 'orders', el: tabOrders },
+      ];
+      tabConfigs.forEach((entry, idx) => {
+        entry.el.addEventListener('keydown', (e) => {
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
             e.preventDefault();
             const nextIdx =
               e.key === 'Home'
                 ? 0
                 : e.key === 'End'
-                  ? tabButtons.length - 1
-                  : (idx + 1) % tabButtons.length;
-            const nextBtn = tabButtons[nextIdx];
-            switchAdminTab(nextBtn === tabOrders ? 'orders' : 'inventory');
-            nextBtn.focus();
-            nextBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                  ? tabConfigs.length - 1
+                  : e.key === 'ArrowLeft'
+                    ? (idx - 1 + tabConfigs.length) % tabConfigs.length
+                    : (idx + 1) % tabConfigs.length;
+            const next = tabConfigs[nextIdx];
+            switchAdminTab(next.key);
+            next.el.focus();
+            next.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           }
         });
       });
+    }
+
+    if (arrangeCategoryFilter) {
+      arrangeCategoryFilter.addEventListener('change', renderArrangeList);
+    }
+
+    if (arrangeSaveBtn) {
+      arrangeSaveBtn.addEventListener('click', saveArrangeOrder);
+    }
+
+    if (arrangeResetBtn) {
+      arrangeResetBtn.addEventListener('click', () => {
+        syncArrangeOrderFromProducts(true);
+        showToast('Reverted unsaved display order changes.');
+      });
+    }
+
+    if (arrangeList) {
+      arrangeList.addEventListener('click', (e) => {
+        const moveBtn = e.target.closest('[data-arrange-move]');
+        if (!moveBtn) return;
+        moveArrangeRelative(moveBtn.dataset.id, moveBtn.dataset.arrangeMove);
+      });
+
+      arrangeList.addEventListener('change', (e) => {
+        const posInput = e.target.closest('[data-arrange-pos]');
+        if (!posInput) return;
+        const productId = posInput.dataset.arrangePos;
+        const targetPos = Math.floor(Number(posInput.value));
+        if (!Number.isFinite(targetPos) || targetPos < 1) {
+          renderArrangeList();
+          return;
+        }
+        moveArrangeItemTo(productId, targetPos - 1);
+      });
+
+      arrangeList.addEventListener('dragstart', (e) => {
+        const row = e.target.closest('[data-arrange-id]');
+        if (!row) return;
+        dragSourceId = row.dataset.arrangeId;
+        row.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', dragSourceId);
+        }
+      });
+
+      arrangeList.addEventListener('dragover', (e) => {
+        const row = e.target.closest('[data-arrange-id]');
+        if (!row || !dragSourceId || row.dataset.arrangeId === dragSourceId) return;
+        e.preventDefault();
+        arrangeList.querySelectorAll('.is-drop-target').forEach((el) => {
+          if (el !== row) el.classList.remove('is-drop-target');
+        });
+        row.classList.add('is-drop-target');
+      });
+
+      arrangeList.addEventListener('dragleave', (e) => {
+        const row = e.target.closest('[data-arrange-id]');
+        if (row && !row.contains(e.relatedTarget)) {
+          row.classList.remove('is-drop-target');
+        }
+      });
+
+      arrangeList.addEventListener('drop', (e) => {
+        const targetRow = e.target.closest('[data-arrange-id]');
+        e.preventDefault();
+        arrangeList.querySelectorAll('.is-drop-target').forEach((el) => el.classList.remove('is-drop-target'));
+        if (!targetRow || !dragSourceId) return;
+        const targetId = targetRow.dataset.arrangeId;
+        if (targetId === dragSourceId) return;
+        const targetIdx = arrangeOrderIds.indexOf(targetId);
+        if (targetIdx !== -1) {
+          moveArrangeItemTo(dragSourceId, targetIdx);
+        }
+      });
+
+      arrangeList.addEventListener('dragend', () => {
+        dragSourceId = null;
+        arrangeList.querySelectorAll('.is-dragging, .is-drop-target').forEach((el) => {
+          el.classList.remove('is-dragging', 'is-drop-target');
+        });
+      });
+    }
+
+    if (prodPositionMode) {
+      prodPositionMode.addEventListener('change', syncPositionControls);
     }
 
     [ordersSearchInput, ordersStatusFilter].forEach((ctrl) => {
@@ -1113,6 +1431,16 @@
           return;
         }
 
+        const otherIds = allProducts.map((p) => p.id).filter((id) => id !== cleanId);
+        const posMode = prodPositionMode?.value || 'end';
+        let targetIdx = otherIds.length;
+        if (posMode === 'top') {
+          targetIdx = 0;
+        } else if (posMode === 'custom') {
+          const parsedSlot = Math.floor(Number(prodPositionNum?.value || 1));
+          targetIdx = Math.max(0, Math.min(otherIds.length, (Number.isFinite(parsedSlot) ? parsedSlot : 1) - 1));
+        }
+
         const category = prodCategoryInput.value === 'watches' ? 'watches' : 'jackets';
         const payload = {
           id: cleanId,
@@ -1129,7 +1457,7 @@
           variants: prodVariantsInput.value,
           description: prodDescriptionInput.value.trim(),
           highlights: prodHighlightsInput.value,
-          sortOrder: Number(editSortOrderInput.value || 0),
+          sortOrder: targetIdx + 1,
         };
 
         editorSaveBtn.disabled = true;
@@ -1137,8 +1465,14 @@
 
         try {
           await fb.upsertProduct(payload, isCreate);
+          const nextIds = [...otherIds];
+          nextIds.splice(targetIdx, 0, cleanId);
+          if (typeof fb.saveProductOrder === 'function') {
+            await fb.saveProductOrder(nextIds);
+          }
+          arrangeDirty = false;
           editorDialog?.close();
-          showToast(isCreate ? `Added "${payload.name}"` : `Saved "${payload.name}"`);
+          showToast(isCreate ? `Added "${payload.name}" at #${targetIdx + 1}` : `Saved "${payload.name}"`);
         } catch (err) {
           setStatus(editorFormStatus, fb.formatError(err), true);
         } finally {

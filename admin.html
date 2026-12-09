@@ -201,6 +201,16 @@
           <button
             type="button"
             role="tab"
+            id="tab-arrange"
+            class="admin-tab-btn"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Arrange Order
+          </button>
+          <button
+            type="button"
+            role="tab"
             id="tab-orders"
             class="admin-tab-btn"
             aria-selected="false"
@@ -378,6 +388,46 @@
             </div>
           </div>
         </div>
+
+        <!-- Arrange Display Order Tab Panel -->
+        <div id="panel-arrange" role="tabpanel" aria-labelledby="tab-arrange" hidden>
+          <div class="admin-panel-inner">
+            <div class="admin-banner arrange-banner">
+              <div>
+                <strong>Storefront Display Order (Featured Sort)</strong>
+                <span>Drag items by the handle, use Top / Up / Down buttons, or type a slot number to decide where products appear on your storefront.</span>
+              </div>
+              <div class="admin-row-actions">
+                <button type="button" id="arrange-reset-btn" class="btn btn-outline btn-sm" hidden>
+                  Reset
+                </button>
+                <button type="button" id="arrange-save-btn" class="btn btn-primary btn-sm" disabled>
+                  Save Display Order
+                </button>
+              </div>
+            </div>
+
+            <div class="admin-toolbar">
+              <div class="admin-filter-group">
+                <div class="admin-select-wrap">
+                  <label for="arrange-category-filter" class="visually-hidden">Filter arrange list by category</label>
+                  <select id="arrange-category-filter" class="admin-control-select">
+                    <option value="all">All Products (Full Store Order)</option>
+                    <option value="jackets">Jackets Only</option>
+                    <option value="watches">Watches Only</option>
+                  </select>
+                </div>
+              </div>
+              <span id="arrange-dirty-status" class="arrange-dirty-note" role="status" aria-live="polite">
+                Storefront order is up to date.
+              </span>
+            </div>
+
+            <ol id="arrange-list" class="arrange-list" aria-label="Product display order list">
+              <li class="admin-table-empty">Loading products...</li>
+            </ol>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -439,6 +489,21 @@
                 <div class="checkout-field">
                   <label for="prod-id">Product ID (Slug)</label>
                   <input id="prod-id" class="checkout-input" type="text" maxlength="80" placeholder="auto-generated-from-name" required>
+                </div>
+              </div>
+
+              <div class="checkout-row">
+                <div class="checkout-field">
+                  <label for="prod-position-mode">Display Position</label>
+                  <select id="prod-position-mode" class="checkout-input">
+                    <option value="end">Show at End (Last)</option>
+                    <option value="top">Show First (#1 in Store)</option>
+                    <option value="custom">Choose Custom Position #</option>
+                  </select>
+                </div>
+                <div id="prod-position-custom-wrap" class="checkout-field" hidden>
+                  <label for="prod-position-num">Slot # (1 = First)</label>
+                  <input id="prod-position-num" class="checkout-input" type="number" min="1" max="1000" step="1" value="1">
                 </div>
               </div>
 

@@ -23,6 +23,7 @@ import {
   where,
   getDocs,
   onSnapshot,
+  writeBatch,
   serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
@@ -567,6 +568,24 @@ async function updateOrderStatus(orderId, status) {
   await updateDoc(doc(db, 'orders', cleanId), { status });
 }
 
+async function saveProductOrder(orderedIds) {
+  requireConfigured();
+  if (!Array.isArray(orderedIds) || orderedIds.length === 0) return;
+
+  const cleanIds = orderedIds.map((id) => clampString(id, 80)).filter(Boolean);
+  for (let offset = 0; offset < cleanIds.length; offset += 450) {
+    const batch = writeBatch(db);
+    const slice = cleanIds.slice(offset, offset + 450);
+    slice.forEach((id, idx) => {
+      batch.update(doc(db, 'products', id), {
+        sortOrder: offset + idx + 1,
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  }
+}
+
 function onAuthReady(callback) {
   authListeners.add(callback);
   if (authResolved) {
@@ -597,6 +616,7 @@ window.JWFirebase = {
   subscribeCatalogProducts,
   upsertProduct,
   updateProductFields,
+  saveProductOrder,
   deleteProduct,
   seedDefaultProducts,
   formatError: formatFirebaseError,
