@@ -948,6 +948,7 @@ export const AdminPage: React.FC = () => {
                   aria-label="Auto-rotate interval"
                 >
                   <option value={0}>Manual only</option>
+                  <option value={3}>Auto: Every 3s</option>
                   <option value={4}>Auto: Every 4s</option>
                   <option value={6}>Auto: Every 6s</option>
                   <option value={8}>Auto: Every 8s</option>

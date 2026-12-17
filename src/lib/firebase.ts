@@ -807,14 +807,31 @@ function sanitizeHeroSlide(raw: Partial<HeroSlide>, index: number): HeroSlide {
 }
 
 function normalizeHeroContent(raw: Partial<HeroContent>): HeroContent {
-  const slidesInput =
-    Array.isArray(raw.banners) && raw.banners.length > 0 ? raw.banners.slice(0, 8) : [raw];
+  const hasBannersField = Array.isArray(raw.banners) && raw.banners.length > 0;
+  const fallbackSlide2: Partial<HeroSlide> = {
+    id: 'hero-2',
+    eyebrow: 'Release 02 · Heritage Tailoring',
+    titleLine1: 'Cashmere Wool.',
+    titleLine2: 'Rose-Bronze Craft.',
+    subtitle:
+      'Double-faced camel overcoats tailored for crisp mornings, paired with sapphire-crystal mechanical chronographs.',
+    image: 'images/jw-hero-banner-2.jpg',
+    imageAlt:
+      'Tailored camel virgin wool overcoat draped beside a rose-bronze mechanical chronograph watch on limestone',
+    primaryCtaLabel: 'Explore Watches',
+    primaryCtaCategory: 'watches',
+    secondaryCtaLabel: 'Shop Jackets',
+    secondaryCtaCategory: 'jackets',
+  };
+  const slidesInput = hasBannersField
+    ? (raw.banners as HeroSlide[]).slice(0, 8)
+    : [raw, fallbackSlide2];
   const banners = slidesInput.map((slide, idx) => sanitizeHeroSlide(slide, idx));
   const primary = banners[0];
   const rawSeconds = Number(raw.autoRotateSeconds);
   const autoRotateSeconds = Number.isFinite(rawSeconds)
     ? Math.min(30, Math.max(0, Math.round(rawSeconds)))
-    : 6;
+    : 4;
 
   return {
     eyebrow: primary.eyebrow,

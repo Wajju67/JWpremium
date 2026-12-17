@@ -32,7 +32,8 @@ export const Hero: React.FC = () => {
   const programmaticTimerRef = useRef<number | null>(null);
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const [navHovered, setNavHovered] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
 
   useEffect(() => {
@@ -91,20 +92,38 @@ export const Hero: React.FC = () => {
     });
   };
 
-  // Optional auto-rotation (paused on hover/focus or reduced motion)
+  // Automatic slideshow rotation (pauses only when user clicks Pause or hovers controls)
   useEffect(() => {
-    if (slides.length <= 1 || paused) return;
+    if (slides.length <= 1 || userPaused || navHovered) return;
     const intervalSec =
-      typeof hero.autoRotateSeconds === 'number' ? hero.autoRotateSeconds : 6;
+      typeof hero.autoRotateSeconds === 'number' ? hero.autoRotateSeconds : 4;
     if (intervalSec <= 0) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const timer = window.setInterval(() => {
-      scrollToSlide(activeIndex + 1, false);
+      setActiveIndex((prev) => {
+        const next = (prev + 1) % slides.length;
+        const track = trackRef.current;
+        if (track) {
+          programmaticTargetRef.current = next;
+          if (programmaticTimerRef.current !== null) {
+            window.clearTimeout(programmaticTimerRef.current);
+          }
+          programmaticTimerRef.current = window.setTimeout(() => {
+            programmaticTargetRef.current = null;
+          }, 650);
+          track.scrollTo({
+            left: next * track.clientWidth,
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+              ? 'auto'
+              : 'smooth',
+          });
+        }
+        return next;
+      });
     }, intervalSec * 1000);
 
     return () => window.clearInterval(timer);
-  }, [slides.length, paused, hero.autoRotateSeconds, activeIndex, scrollToSlide]);
+  }, [slides.length, userPaused, navHovered, hero.autoRotateSeconds]);
 
   useEffect(() => {
     return () => {
@@ -114,20 +133,14 @@ export const Hero: React.FC = () => {
   }, []);
 
   const hasMultiple = slides.length > 1;
+  const autoEnabled =
+    hasMultiple && (typeof hero.autoRotateSeconds !== 'number' || hero.autoRotateSeconds > 0);
 
   return (
     <section
       className="hero-editorial"
       aria-roledescription={hasMultiple ? 'carousel' : undefined}
       aria-label={hasMultiple ? 'Featured atelier releases' : 'Featured atelier release'}
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setPaused(false);
-        }
-      }}
     >
       <div
         ref={trackRef}
@@ -223,7 +236,11 @@ export const Hero: React.FC = () => {
 
       {hasMultiple ? (
         <>
-          <div className="container hero-carousel-nav">
+          <div
+            className="container hero-carousel-nav"
+            onPointerEnter={() => setNavHovered(true)}
+            onPointerLeave={() => setNavHovered(false)}
+          >
             <button
               type="button"
               className="hero-nav-btn"
@@ -258,6 +275,27 @@ export const Hero: React.FC = () => {
                 <polyline points="9 18 15 12 9 6" />
               </svg>
             </button>
+
+            {autoEnabled ? (
+              <button
+                type="button"
+                className="hero-nav-btn"
+                aria-label={userPaused ? 'Play hero slideshow' : 'Pause hero slideshow'}
+                aria-pressed={userPaused}
+                onClick={() => setUserPaused((p) => !p)}
+              >
+                {userPaused ? (
+                  <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+                    <polygon points="8 5 19 12 8 19 8 5" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+                    <rect x="6" y="5" width="4" height="14" rx="1" />
+                    <rect x="14" y="5" width="4" height="14" rx="1" />
+                  </svg>
+                )}
+              </button>
+            ) : null}
           </div>
           <p className="visually-hidden" role="status" aria-live="polite">
             {liveStatus}

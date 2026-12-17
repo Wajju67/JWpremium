@@ -49,7 +49,7 @@ export const DEFAULT_HERO: HeroContent = {
   primaryCtaCategory: DEFAULT_HERO_SLIDES[0].primaryCtaCategory,
   secondaryCtaLabel: DEFAULT_HERO_SLIDES[0].secondaryCtaLabel,
   secondaryCtaCategory: DEFAULT_HERO_SLIDES[0].secondaryCtaCategory,
-  autoRotateSeconds: 6,
+  autoRotateSeconds: 4,
   banners: DEFAULT_HERO_SLIDES,
 };
 
