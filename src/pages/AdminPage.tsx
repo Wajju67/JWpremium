@@ -412,28 +412,9 @@ export const AdminPage: React.FC = () => {
           <span className="kicker">Store Management</span>
           <h1 className="section-heading">J&amp;W Admin Console</h1>
           <p className="section-lead">
-            Manage live inventory, pricing, display order, hero showcase, and customer orders.
+            Manage live inventory, pricing, display order, hero showcase, announcement bar, and customer orders.
           </p>
         </div>
-        {activeTab === 'inventory' ? (
-          <div className="cta-row">
-            {cloudProducts.length === 0 ? (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={async () => {
-                  const count = await seedDefaultProducts(STARTER_PRODUCTS);
-                  showToast(`Imported ${count} starter items to Firestore.`);
-                }}
-              >
-                Import Starter 8 Items
-              </button>
-            ) : null}
-            <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-              + Add New Item
-            </button>
-          </div>
-        ) : null}
       </div>
 
       <div className="segmented-tabs" role="tablist" aria-label="Admin sections">
@@ -486,19 +467,48 @@ export const AdminPage: React.FC = () => {
             </article>
           </div>
 
-          <div style={{ marginBottom: '16px' }}>
-            <label htmlFor="admin-inv-search" className="visually-hidden">
-              Search inventory
-            </label>
-            <input
-              id="admin-inv-search"
-              type="search"
-              className="control-input"
-              style={{ width: 'min(100%, 340px)' }}
-              placeholder="Search items by name or ID..."
-              value={searchInv}
-              onChange={(e) => setSearchInv(e.target.value)}
-            />
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+              marginBottom: '16px',
+            }}
+          >
+            <div style={{ flex: '1 1 260px', maxWidth: '340px' }}>
+              <label htmlFor="admin-inv-search" className="visually-hidden">
+                Search inventory
+              </label>
+              <input
+                id="admin-inv-search"
+                type="search"
+                className="control-input"
+                style={{ width: '100%' }}
+                placeholder="Search items by name or ID..."
+                value={searchInv}
+                onChange={(e) => setSearchInv(e.target.value)}
+              />
+            </div>
+
+            <div className="cta-row">
+              {cloudProducts.length === 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={async () => {
+                    const count = await seedDefaultProducts(STARTER_PRODUCTS);
+                    showToast(`Imported ${count} starter items to Firestore.`);
+                  }}
+                >
+                  Import Starter 8 Items
+                </button>
+              ) : null}
+              <button type="button" className="btn btn-primary btn-sm" onClick={openCreateModal}>
+                + Add New Item
+              </button>
+            </div>
           </div>
 
           <div className="table-wrap">
