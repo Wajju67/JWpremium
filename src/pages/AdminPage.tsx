@@ -415,23 +415,25 @@ export const AdminPage: React.FC = () => {
             Manage live inventory, pricing, display order, hero showcase, and customer orders.
           </p>
         </div>
-        <div className="cta-row">
-          {cloudProducts.length === 0 ? (
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={async () => {
-                const count = await seedDefaultProducts(STARTER_PRODUCTS);
-                showToast(`Imported ${count} starter items to Firestore.`);
-              }}
-            >
-              Import Starter 8 Items
+        {activeTab === 'inventory' ? (
+          <div className="cta-row">
+            {cloudProducts.length === 0 ? (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={async () => {
+                  const count = await seedDefaultProducts(STARTER_PRODUCTS);
+                  showToast(`Imported ${count} starter items to Firestore.`);
+                }}
+              >
+                Import Starter 8 Items
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+              + Add New Item
             </button>
-          ) : null}
-          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-            + Add New Item
-          </button>
-        </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="segmented-tabs" role="tablist" aria-label="Admin sections">
