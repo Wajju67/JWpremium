@@ -83,14 +83,16 @@ export const CategoryShowcase: React.FC = () => {
                 <h3>Jackets</h3>
                 <p>Leather moto, wool overcoats, waxed field &amp; suede bombers</p>
               </div>
-              <button
-                type="button"
-                className="btn btn-light btn-sm"
-                onClick={() => jumpToCategory('jackets')}
-              >
+              <span className="btn btn-light btn-sm" aria-hidden="true">
                 Explore
-              </button>
+              </span>
             </div>
+            <button
+              type="button"
+              className="category-card-trigger"
+              aria-label="Explore Jackets"
+              onClick={() => jumpToCategory('jackets')}
+            />
           </article>
 
           <article className="category-card">
@@ -106,14 +108,16 @@ export const CategoryShowcase: React.FC = () => {
                 <h3>Watches</h3>
                 <p>Automatic chronographs, dress timepieces &amp; titanium GMTs</p>
               </div>
-              <button
-                type="button"
-                className="btn btn-light btn-sm"
-                onClick={() => jumpToCategory('watches')}
-              >
+              <span className="btn btn-light btn-sm" aria-hidden="true">
                 Explore
-              </button>
+              </span>
             </div>
+            <button
+              type="button"
+              className="category-card-trigger"
+              aria-label="Explore Watches"
+              onClick={() => jumpToCategory('watches')}
+            />
           </article>
         </div>
       </div>

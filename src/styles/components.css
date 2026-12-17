@@ -342,6 +342,19 @@
     background: linear-gradient(180deg, rgba(17, 17, 16, 0.04) 40%, rgba(17, 17, 16, 0.76) 100%);
   }
 
+  .category-card-trigger {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    cursor: pointer;
+    border-radius: inherit;
+  }
+
+  .category-card:hover .btn-light {
+    background-color: #f0ece3;
+    transform: translateY(-1px);
+  }
+
   .category-body {
     position: relative;
     z-index: 2;
