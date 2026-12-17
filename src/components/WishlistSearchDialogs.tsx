@@ -12,6 +12,8 @@ export const WishlistDialog: React.FC = () => {
     addToCart,
     setCartOpen,
     toggleWishlist,
+    user,
+    navigate,
   } = useStore();
 
   const savedProducts = wishlist
@@ -31,43 +33,61 @@ export const WishlistDialog: React.FC = () => {
           <p>No saved items yet. Tap the heart icon on any jacket or watch to save it here.</p>
         </div>
       ) : (
-        <div className="cart-list">
-          {savedProducts.map((product) => {
-            const range = getProductPriceRange(product);
-            return (
-              <div key={product.id} className="cart-item">
-                <img src={product.image} alt={product.name} width={70} height={92} />
-                <div>
-                  <div className="cart-item-top">
-                    <span>{product.name}</span>
-                    <span>{range.hasRange ? `From ${formatINR(range.min)}` : formatINR(range.min)}</span>
-                  </div>
-                  <p className="cart-item-variant">{product.subtitle}</p>
-                  <div className="cart-item-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => {
-                        addToCart(product.id);
-                        setWishlistOpen(false);
-                        setCartOpen(true);
-                      }}
-                    >
-                      Move to Bag
-                    </button>
-                    <button
-                      type="button"
-                      className="link-muted"
-                      onClick={() => toggleWishlist(product.id)}
-                    >
-                      Remove
-                    </button>
+        <>
+          <div className="cart-list">
+            {savedProducts.map((product) => {
+              const range = getProductPriceRange(product);
+              return (
+                <div key={product.id} className="cart-item">
+                  <img src={product.image} alt={product.name} width={70} height={92} />
+                  <div>
+                    <div className="cart-item-top">
+                      <span>{product.name}</span>
+                      <span>
+                        {range.hasRange ? `From ${formatINR(range.min)}` : formatINR(range.min)}
+                      </span>
+                    </div>
+                    <p className="cart-item-variant">{product.subtitle}</p>
+                    <div className="cart-item-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          addToCart(product.id);
+                          setWishlistOpen(false);
+                          setCartOpen(true);
+                        }}
+                      >
+                        Move to Bag
+                      </button>
+                      <button
+                        type="button"
+                        className="link-muted"
+                        onClick={() => toggleWishlist(product.id)}
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+          {user ? (
+            <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--border-subtle)' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-full btn-sm"
+                onClick={() => {
+                  setWishlistOpen(false);
+                  navigate('profile');
+                }}
+              >
+                Open Full Profile &amp; Wishlist
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
     </NativeDialog>
   );

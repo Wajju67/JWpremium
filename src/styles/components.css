@@ -1560,6 +1560,363 @@
     transform: translateX(-50%) translateY(0);
   }
 
+  /* User Profile Page */
+  .icon-btn.is-active {
+    background-color: var(--bg-surface);
+    outline: 1px solid var(--border-subtle);
+  }
+
+  .profile-wrap {
+    padding-block: clamp(28px, 4.5vw, 56px);
+  }
+
+  .profile-shell {
+    display: grid;
+    grid-template-columns: 290px minmax(0, 1fr);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .profile-sidebar {
+    padding: clamp(24px, 3vw, 36px);
+    background-color: var(--bg-inverse);
+    color: var(--ink-inverse);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .profile-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 16px;
+  }
+
+  .profile-sidebar h1 {
+    font-family: var(--font-display);
+    font-size: clamp(26px, 3vw, 34px);
+    line-height: 1.08;
+    margin: 4px 0 6px;
+    word-break: break-word;
+  }
+
+  .profile-email {
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.72;
+    word-break: break-all;
+  }
+
+  .profile-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 0;
+    padding-block: 16px;
+    border-block: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .profile-stats div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+  }
+
+  .profile-stats dt {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    opacity: 0.65;
+  }
+
+  .profile-stats dd {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .profile-side-actions {
+    display: grid;
+    gap: 8px;
+  }
+
+  .profile-side-outline {
+    color: var(--ink-inverse);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  .profile-side-outline:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .profile-main {
+    padding: clamp(22px, 3.5vw, 40px);
+    min-width: 0;
+  }
+
+  .profile-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 24px;
+  }
+
+  .profile-tab {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    transition: color 150ms var(--ease-out);
+  }
+
+  .profile-tab:hover {
+    color: var(--ink-primary);
+  }
+
+  .profile-tab[aria-selected='true'] {
+    color: var(--ink-primary);
+  }
+
+  .profile-tab[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 2px solid var(--accent);
+  }
+
+  .profile-tab-count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-surface);
+    color: var(--ink-secondary);
+  }
+
+  .profile-section-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .profile-card {
+    padding: 20px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-canvas);
+  }
+
+  .profile-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .address-form-card {
+    margin-bottom: 20px;
+  }
+
+  .address-summary-box p {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-secondary);
+  }
+
+  .address-summary-box strong {
+    display: block;
+    margin-top: 8px;
+    font-size: 14.5px;
+  }
+
+  .address-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .address-card {
+    padding: 16px 18px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-canvas);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .address-card.is-default {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-soft);
+  }
+
+  .address-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .address-card-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .address-label-pill {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+  }
+
+  .address-name {
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+
+  .address-lines {
+    margin: 0 0 6px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--ink-secondary);
+  }
+
+  .address-card-actions {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .checkbox-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13.5px;
+    cursor: pointer;
+    padding-block: 4px;
+  }
+
+  .checkbox-inline input[type='checkbox'] {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .wishlist-profile-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .wishlist-profile-card {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-canvas);
+  }
+
+  .wishlist-thumb-btn {
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background-color: var(--bg-surface);
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .wishlist-thumb-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .wishlist-profile-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .wishlist-profile-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .wishlist-profile-title {
+    margin: 2px 0 4px;
+    font-size: 15px;
+    line-height: 1.25;
+  }
+
+  .wishlist-title-btn {
+    text-align: left;
+    font: inherit;
+    font-weight: 600;
+    color: var(--ink-primary);
+    cursor: pointer;
+  }
+
+  .wishlist-title-btn:hover {
+    text-decoration: underline;
+  }
+
+  .wishlist-profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .checkout-address-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .field-input:user-invalid {
+    border-color: #c2410c;
+  }
+
   @media (max-width: 1080px) {
     .product-grid {
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1572,6 +1929,10 @@
     }
     .kpi-grid {
       grid-template-columns: repeat(2, 1fr);
+    }
+    .profile-section-grid,
+    .wishlist-profile-grid {
+      grid-template-columns: 1fr;
     }
   }
 
@@ -1592,7 +1953,9 @@
     .pairings-grid,
     .newsletter-panel,
     .qv-grid,
-    .account-card {
+    .account-card,
+    .profile-shell,
+    .address-grid {
       grid-template-columns: 1fr;
     }
     .hero-frame {
@@ -1613,6 +1976,9 @@
     .form-row-2,
     .kpi-grid {
       grid-template-columns: 1fr;
+    }
+    .wishlist-profile-card {
+      grid-template-columns: 80px minmax(0, 1fr);
     }
     .icon-btn .btn-label {
       display: none;

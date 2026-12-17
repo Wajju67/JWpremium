@@ -42,6 +42,7 @@ rules_version = '2';
 //   - email: string (required, <= 200 chars, valid email format if non-empty)
 //   - cart: list (required, <= 50 items)
 //   - wishlist: list (required, <= 100 items)
+//   - addresses: list (optional, 0..10 address maps; expected shape: { id, label, fullName, phone, street, city, state, postalCode, isDefault })
 //   - createdAt: timestamp (required, immutable after creation)
 //   - updatedAt: timestamp (required)
 //
@@ -155,9 +156,9 @@ service cloud.firestore {
     // Domain Validators (Used in BOTH create and update where applicable)
     // ========================================================================
 
-    // Validate user profile, cart, and wishlist document schema & bounds
+    // Validate user profile, cart, wishlist, and optional addresses document schema & bounds
     function isValidUser(data, userId) {
-      let allowedFields = [
+      let requiredFields = [
         'uid',
         'displayName',
         'email',
@@ -166,8 +167,18 @@ service cloud.firestore {
         'createdAt',
         'updatedAt'
       ];
+      let allowedFields = [
+        'uid',
+        'displayName',
+        'email',
+        'cart',
+        'wishlist',
+        'addresses',
+        'createdAt',
+        'updatedAt'
+      ];
       return hasOnlyAllowedFields(data, allowedFields) &&
-             hasRequiredFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
              data.uid is string &&
              data.uid == userId &&
              isValidString(data.displayName, 0, 120) &&
@@ -175,6 +186,9 @@ service cloud.firestore {
              (data.email.size() == 0 || isValidEmail(data.email)) &&
              isValidList(data.cart, 0, 50) &&
              isValidList(data.wishlist, 0, 100) &&
+             (!('addresses' in data) ||
+              (isValidList(data.addresses, 0, 10) &&
+               (data.addresses.size() == 0 || data.addresses[0] is map))) &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp;
     }
@@ -383,7 +397,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // User profiles, saved bags, and wishlists (contains PII: email)
+    // User profiles, saved bags, wishlists, and saved addresses (contains PII: email, addresses)
     // Strictly private to the authenticated owner.
     match /users/{userId} {
       allow read: if isOwner(userId);

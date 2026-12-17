@@ -7,6 +7,7 @@ export const Header: React.FC = () => {
     route,
     navigate,
     user,
+    displayName,
     isAdmin,
     cart,
     wishlist,
@@ -20,7 +21,7 @@ export const Header: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
-  const firstName = user ? (user.displayName || user.email || 'Account').split(' ')[0] : '';
+  const firstName = user ? (displayName || user.displayName || user.email || 'Profile').split(' ')[0] : '';
 
   return (
     <>
@@ -131,9 +132,9 @@ export const Header: React.FC = () => {
 
             <button
               type="button"
-              className="icon-btn"
-              aria-label={user ? `Account (${firstName})` : 'Sign in to your account'}
-              onClick={() => navigate('account')}
+              className={`icon-btn ${route === 'account' || route === 'profile' ? 'is-active' : ''}`}
+              aria-label={user ? `Profile (${firstName})` : 'Sign in to your account'}
+              onClick={() => navigate(user ? 'profile' : 'account')}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                 <circle cx="12" cy="8" r="4" />
@@ -249,10 +250,10 @@ export const Header: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  navigate('account');
+                  navigate(user ? 'profile' : 'account');
                 }}
               >
-                {user ? `Account (${firstName})` : 'Sign In'}
+                {user ? `Profile (${firstName})` : 'Sign In'}
               </button>
             </li>
             <li>

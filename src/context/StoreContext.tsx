@@ -5,11 +5,14 @@ import {
   ensureUserDoc,
   getAdminAccessStatus,
   isConfigured,
+  sanitizeSavedAddresses,
+  saveUserAddresses,
   saveUserCart,
   saveUserWishlist,
   subscribeAuth,
   subscribeCatalogProducts,
   subscribeHeroContent,
+  updateUserDisplayName,
 } from '../lib/firebase';
 import type {
   CartItem,
@@ -18,10 +21,12 @@ import type {
   Product,
   ProductCategory,
   RouteView,
+  SavedAddress,
 } from '../types';
 
 const CART_KEY = 'jw_store_cart_v1';
 const WISHLIST_KEY = 'jw_store_wishlist_v1';
+const ADDRESSES_KEY = 'jw_store_addresses_v1';
 const THEME_KEY = 'color-scheme';
 
 function loadStorage<T>(key: string, fallback: T): T {
@@ -46,6 +51,13 @@ function detectInitialRoute(): RouteView {
   const path = window.location.pathname.toLowerCase();
   if (hash.startsWith('#/admin') || path.endsWith('/admin') || path.endsWith('/admin.html')) {
     return 'admin';
+  }
+  if (
+    hash.startsWith('#/profile') ||
+    path.endsWith('/profile') ||
+    path.endsWith('/profile.html')
+  ) {
+    return 'profile';
   }
   if (
     hash.startsWith('#/login') ||
@@ -81,6 +93,13 @@ interface StoreContextValue {
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
+  displayName: string;
+  savedAddresses: SavedAddress[];
+  defaultAddress: SavedAddress | null;
+  updateDisplayName: (nextName: string) => Promise<void>;
+  saveAddress: (address: Omit<SavedAddress, 'id'> & { id?: string }) => Promise<void>;
+  deleteAddress: (addressId: string) => Promise<void>;
+  setDefaultAddress: (addressId: string) => Promise<void>;
   products: Product[];
   catalogLoaded: boolean;
   hero: HeroContent;
@@ -119,6 +138,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!isConfigured());
   const [isAdmin, setIsAdmin] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>(() =>
+    sanitizeSavedAddresses(loadStorage<SavedAddress[]>(ADDRESSES_KEY, []))
+  );
 
   const [products, setProducts] = useState<Product[]>(STARTER_PRODUCTS);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
@@ -198,6 +221,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (route === 'admin') {
       document.title = 'Admin Console | J&W';
+    } else if (route === 'profile') {
+      document.title = 'Your Profile | J&W';
     } else if (route === 'account') {
       document.title = 'Account & Orders | J&W';
     } else {
@@ -209,6 +234,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRoute(view);
     if (view === 'admin') {
       window.location.hash = '#/admin';
+      window.scrollTo({ top: 0 });
+    } else if (view === 'profile') {
+      window.location.hash = '#/profile';
       window.scrollTo({ top: 0 });
     } else if (view === 'account') {
       window.location.hash = '#/login';
@@ -237,13 +265,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     []
   );
 
-  // Subscribe to Firebase Auth & sync user cart/wishlist/admin role
+  // Subscribe to Firebase Auth & sync user cart/wishlist/profile/addresses/admin role
   useEffect(() => {
     const unsub = subscribeAuth(async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
 
-      if (!nextUser || !isConfigured()) {
+      if (!nextUser) {
+        setIsAdmin(false);
+        setDisplayName('');
+        setSavedAddresses(sanitizeSavedAddresses(loadStorage<SavedAddress[]>(ADDRESSES_KEY, [])));
+        return;
+      }
+
+      const fallbackName = nextUser.displayName || (nextUser.email ? nextUser.email.split('@')[0] : 'Member');
+      setDisplayName(fallbackName);
+
+      if (!isConfigured()) {
         setIsAdmin(false);
         return;
       }
@@ -261,6 +299,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         saveStorage(CART_KEY, synced.cart);
         setWishlist(synced.wishlist);
         saveStorage(WISHLIST_KEY, synced.wishlist);
+        setDisplayName(synced.displayName || fallbackName);
+        setSavedAddresses(synced.addresses);
+        saveStorage(ADDRESSES_KEY, synced.addresses);
         setIsAdmin(adminStatus.isAdmin);
       } catch (err) {
         console.warn('Firestore user sync warning:', err);
@@ -390,6 +431,97 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [products, wishlist, persistWishlist, showToast]
   );
 
+  const defaultAddress = useMemo(
+    () => savedAddresses.find((addr) => addr.isDefault) || savedAddresses[0] || null,
+    [savedAddresses]
+  );
+
+  const persistAddresses = useCallback(
+    async (candidate: SavedAddress[]): Promise<SavedAddress[]> => {
+      const normalized = sanitizeSavedAddresses(candidate);
+      if (user && isConfigured()) {
+        const saved = await saveUserAddresses(user.uid, normalized);
+        setSavedAddresses(saved);
+        saveStorage(ADDRESSES_KEY, saved);
+        return saved;
+      }
+      setSavedAddresses(normalized);
+      saveStorage(ADDRESSES_KEY, normalized);
+      return normalized;
+    },
+    [user]
+  );
+
+  const updateDisplayName = useCallback(
+    async (nextName: string) => {
+      const trimmed = nextName.trim();
+      if (!trimmed) {
+        throw new Error('Display name cannot be empty.');
+      }
+      if (user && isConfigured()) {
+        const saved = await updateUserDisplayName(user, trimmed);
+        setDisplayName(saved);
+        showToast('Display name updated');
+        return;
+      }
+      setDisplayName(trimmed);
+      showToast('Display name updated');
+    },
+    [user, showToast]
+  );
+
+  const saveAddress = useCallback(
+    async (input: Omit<SavedAddress, 'id'> & { id?: string }) => {
+      const id =
+        input.id ||
+        (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `addr-${Date.now()}`);
+      const makeDefault = Boolean(input.isDefault) || savedAddresses.length === 0;
+      const entry: SavedAddress = {
+        ...input,
+        id,
+        isDefault: makeDefault,
+      };
+      const exists = savedAddresses.some((a) => a.id === id);
+      const nextRaw = exists
+        ? savedAddresses.map((a) =>
+            a.id === id ? entry : { ...a, isDefault: makeDefault ? false : a.isDefault }
+          )
+        : [
+            ...savedAddresses.map((a) => ({
+              ...a,
+              isDefault: makeDefault ? false : a.isDefault,
+            })),
+            entry,
+          ];
+      await persistAddresses(nextRaw);
+      showToast(exists ? 'Address updated' : 'Address saved');
+    },
+    [savedAddresses, persistAddresses, showToast]
+  );
+
+  const deleteAddress = useCallback(
+    async (addressId: string) => {
+      const nextRaw = savedAddresses.filter((a) => a.id !== addressId);
+      await persistAddresses(nextRaw);
+      showToast('Address removed');
+    },
+    [savedAddresses, persistAddresses, showToast]
+  );
+
+  const setDefaultAddress = useCallback(
+    async (addressId: string) => {
+      const nextRaw = savedAddresses.map((a) => ({
+        ...a,
+        isDefault: a.id === addressId,
+      }));
+      await persistAddresses(nextRaw);
+      showToast('Default address updated');
+    },
+    [savedAddresses, persistAddresses, showToast]
+  );
+
   const value = useMemo<StoreContextValue>(
     () => ({
       route,
@@ -397,6 +529,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       user,
       authReady,
       isAdmin,
+      displayName,
+      savedAddresses,
+      defaultAddress,
+      updateDisplayName,
+      saveAddress,
+      deleteAddress,
+      setDefaultAddress,
       products,
       catalogLoaded,
       hero,
@@ -433,6 +572,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       user,
       authReady,
       isAdmin,
+      displayName,
+      savedAddresses,
+      defaultAddress,
+      updateDisplayName,
+      saveAddress,
+      deleteAddress,
+      setDefaultAddress,
       products,
       catalogLoaded,
       hero,

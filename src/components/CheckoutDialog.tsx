@@ -10,6 +10,9 @@ export const CheckoutDialog: React.FC = () => {
     products,
     cart,
     user,
+    displayName,
+    savedAddresses,
+    defaultAddress,
     checkoutOpen,
     setCheckoutOpen,
     clearCartLocalOnly,
@@ -17,6 +20,7 @@ export const CheckoutDialog: React.FC = () => {
     showToast,
   } = useStore();
 
+  const [selectedAddrId, setSelectedAddrId] = useState<string>('custom');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [postalCode, setPostalCode] = useState('');
@@ -27,13 +31,36 @@ export const CheckoutDialog: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
 
+  const applySavedAddress = (addrId: string) => {
+    const found = savedAddresses.find((a) => a.id === addrId);
+    if (!found) return;
+    setSelectedAddrId(found.id);
+    setFullName(found.fullName);
+    setPhone(found.phone);
+    setPostalCode(found.postalCode);
+    setStreet(found.street);
+    setCity(found.city);
+    setStateName(found.state);
+  };
+
   useEffect(() => {
     if (checkoutOpen) {
-      setFullName((prev) => prev || user?.displayName || '');
+      if (defaultAddress) {
+        setSelectedAddrId(defaultAddress.id);
+        setFullName(defaultAddress.fullName);
+        setPhone(defaultAddress.phone);
+        setPostalCode(defaultAddress.postalCode);
+        setStreet(defaultAddress.street);
+        setCity(defaultAddress.city);
+        setStateName(defaultAddress.state);
+      } else {
+        setSelectedAddrId('custom');
+        setFullName((prev) => prev || displayName || user?.displayName || '');
+      }
       setErrorMsg('');
       setConfirmedOrderId(null);
     }
-  }, [checkoutOpen, user]);
+  }, [checkoutOpen, defaultAddress, displayName, user]);
 
   const orderItems: OrderItem[] = [];
   let subtotal = 0;
@@ -156,6 +183,27 @@ export const CheckoutDialog: React.FC = () => {
               <span>Total: {formatINR(subtotal)}</span>
             </div>
           </div>
+
+          {savedAddresses.length > 0 ? (
+            <div style={{ marginBottom: '16px' }}>
+              <span className="field-label" style={{ display: 'block', marginBottom: '8px' }}>
+                Saved Addresses
+              </span>
+              <div className="checkout-address-chips">
+                {savedAddresses.map((addr) => (
+                  <button
+                    key={addr.id}
+                    type="button"
+                    className={`chip ${selectedAddrId === addr.id ? 'is-active' : ''}`}
+                    onClick={() => applySavedAddress(addr.id)}
+                  >
+                    {addr.label}
+                    {addr.isDefault ? ' (Default)' : ''}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <form className="form-grid" onSubmit={handleSubmit}>
             <div className="field-group">

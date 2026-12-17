@@ -1,20 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import {
   formatFirebaseError,
-  getUserOrders,
   isConfigured,
-  logout,
   resetPassword,
   signInEmail,
   signInGoogle,
   signUpEmail,
 } from '../lib/firebase';
-import { formatINR, formatOrderDate } from '../lib/format';
-import type { OrderRecord } from '../types';
+import { ProfilePage } from './ProfilePage';
 
 export const AccountPage: React.FC = () => {
-  const { user, isAdmin, navigate } = useStore();
+  const { user, route } = useStore();
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState('');
@@ -27,34 +24,9 @@ export const AccountPage: React.FC = () => {
     error: false,
   });
 
-  const [orders, setOrders] = useState<OrderRecord[]>([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
-  const [ordersError, setOrdersError] = useState('');
-
-  useEffect(() => {
-    if (!user || !isConfigured()) {
-      setOrders([]);
-      return;
-    }
-
-    let active = true;
-    setOrdersLoading(true);
-    setOrdersError('');
-    getUserOrders(user.uid)
-      .then((list) => {
-        if (active) setOrders(list);
-      })
-      .catch((err) => {
-        if (active) setOrdersError(formatFirebaseError(err));
-      })
-      .finally(() => {
-        if (active) setOrdersLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [user]);
+  if (user) {
+    return <ProfilePage />;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,11 +94,11 @@ export const AccountPage: React.FC = () => {
         <div className="account-aside">
           <div>
             <span className="kicker">The J&amp;W Account</span>
-            <h1>{user ? 'Your Atelier.' : 'Welcome back.'}</h1>
+            <h1>Welcome back.</h1>
             <p>
-              {user
-                ? 'Your shopping bag and wishlist sync automatically across devices.'
-                : 'Sign in to save your bag, sync your wishlist, and view order status.'}
+              {route === 'profile'
+                ? 'Sign in to manage your display name, saved shipping addresses, and wishlist.'
+                : 'Sign in to save your bag, sync your wishlist, manage addresses, and view order status.'}
             </p>
           </div>
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.16)', paddingTop: '18px' }}>
@@ -140,82 +112,7 @@ export const AccountPage: React.FC = () => {
         </div>
 
         <div className="account-panel">
-          {user ? (
-            <div>
-              <span className="kicker">Signed In</span>
-              <h2 id="account-heading" className="section-heading">
-                {user.displayName || 'J&W Member'}
-              </h2>
-              <p className="section-lead" style={{ marginBottom: '20px' }}>
-                {user.email}
-              </p>
-
-              <div className="cta-row" style={{ marginBottom: '28px' }}>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => navigate('store', 'shop')}
-                >
-                  Continue Shopping
-                </button>
-                {isAdmin ? (
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    onClick={() => navigate('admin')}
-                  >
-                    Open Admin Console
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => logout()}
-                >
-                  Sign Out
-                </button>
-              </div>
-
-              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '20px' }}>
-                <span className="kicker">Order History</span>
-                {ordersLoading ? (
-                  <p className="product-sub">Loading orders...</p>
-                ) : ordersError ? (
-                  <p className="status-text is-error">{ordersError}</p>
-                ) : orders.length === 0 ? (
-                  <p className="product-sub">No orders placed yet.</p>
-                ) : (
-                  <div className="orders-stack">
-                    {orders.map((order) => (
-                      <article key={order.id} className="order-card">
-                        <div className="order-card-head">
-                          <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>
-                            #{order.id.slice(0, 8).toUpperCase()}
-                          </strong>
-                          <span className="order-pill">{order.status}</span>
-                        </div>
-                        <div className="product-sub" style={{ marginBottom: '6px' }}>
-                          {formatOrderDate(order.createdMillis)}
-                          {order.shippingAddress?.city
-                            ? ` · ${order.shippingAddress.city}, ${order.shippingAddress.postalCode}`
-                            : ''}
-                        </div>
-                        <p style={{ fontSize: '13px', margin: '0 0 6px' }}>
-                          {order.items
-                            .map((i) => `${i.qty}× ${i.name} (${i.variant})`)
-                            .join(', ')}
-                        </p>
-                        <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '14px' }}>
-                          {formatINR(order.subtotal)}
-                        </strong>
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div>
+          <div>
               <div className="segmented-tabs" role="tablist" aria-label="Account mode">
                 <button
                   type="button"
@@ -379,7 +276,6 @@ export const AccountPage: React.FC = () => {
                 {status.text}
               </p>
             </div>
-          )}
         </div>
       </section>
     </div>

@@ -41,6 +41,7 @@ import type {
   OrderRecord,
   OrderStatus,
   Product,
+  SavedAddress,
   ShippingAddress,
   StockStatus,
 } from '../types';
@@ -116,6 +117,38 @@ function sanitizeWishlist(wishlist: string[]): string[] {
   return [...new Set(wishlist.filter((id) => typeof id === 'string' && id.trim()))].slice(0, 100);
 }
 
+export function sanitizeSavedAddresses(addresses: SavedAddress[]): SavedAddress[] {
+  if (!Array.isArray(addresses)) return [];
+  const cleaned = addresses
+    .slice(0, 10)
+    .filter(
+      (entry) =>
+        entry &&
+        typeof entry === 'object' &&
+        typeof entry.street === 'string' &&
+        entry.street.trim().length > 0
+    )
+    .map((entry, idx) => ({
+      id: clampString(entry.id || `addr-${idx + 1}`, 60),
+      label: clampString(entry.label || 'Address', 40),
+      fullName: clampString(entry.fullName || '', 120),
+      phone: clampString(entry.phone || '', 30),
+      street: clampString(entry.street || '', 250),
+      city: clampString(entry.city || '', 100),
+      state: clampString(entry.state || '', 100),
+      postalCode: clampString(entry.postalCode || '', 20),
+      isDefault: Boolean(entry.isDefault),
+    }));
+
+  if (cleaned.length > 0) {
+    let defaultIdx = cleaned.findIndex((a) => a.isDefault);
+    if (defaultIdx === -1) defaultIdx = 0;
+    return cleaned.map((a, idx) => ({ ...a, isDefault: idx === defaultIdx }));
+  }
+
+  return cleaned;
+}
+
 function mergeCarts(remoteCart: CartItem[], localCart: CartItem[]): CartItem[] {
   const merged = sanitizeCart(remoteCart).map((item) => ({ ...item }));
   for (const localItem of sanitizeCart(localCart)) {
@@ -147,12 +180,17 @@ export async function ensureUserDoc(
   user: User,
   initialCart: CartItem[] = [],
   initialWishlist: string[] = []
-): Promise<{ cart: CartItem[]; wishlist: string[] }> {
+): Promise<{
+  cart: CartItem[];
+  wishlist: string[];
+  displayName: string;
+  addresses: SavedAddress[];
+}> {
   const { db: firestore } = requireReady();
   const userRef = doc(firestore, 'users', user.uid);
   const snap = await getDoc(userRef);
 
-  const displayName = clampString(
+  const authDisplayName = clampString(
     user.displayName || (user.email ? user.email.split('@')[0] : 'Member'),
     120
   );
@@ -163,14 +201,20 @@ export async function ensureUserDoc(
     const cleanWishlist = sanitizeWishlist(initialWishlist);
     await setDoc(userRef, {
       uid: user.uid,
-      displayName,
+      displayName: authDisplayName,
       email,
       cart: cleanCart,
       wishlist: cleanWishlist,
+      addresses: [],
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return { cart: cleanCart, wishlist: cleanWishlist };
+    return {
+      cart: cleanCart,
+      wishlist: cleanWishlist,
+      displayName: authDisplayName,
+      addresses: [],
+    };
   }
 
   const existing = snap.data() as {
@@ -178,19 +222,22 @@ export async function ensureUserDoc(
     email?: string;
     cart?: CartItem[];
     wishlist?: string[];
+    addresses?: SavedAddress[];
   };
   const mergedCart = mergeCarts(existing.cart || [], initialCart);
   const mergedWishlist = mergeWishlists(existing.wishlist || [], initialWishlist);
+  const resolvedName = clampString(existing.displayName || authDisplayName || 'Member', 120);
+  const cleanAddresses = sanitizeSavedAddresses(existing.addresses || []);
 
   const needsMerge =
     JSON.stringify(mergedCart) !== JSON.stringify(sanitizeCart(existing.cart || [])) ||
     JSON.stringify(mergedWishlist) !==
       JSON.stringify(sanitizeWishlist(existing.wishlist || [])) ||
-    (displayName && existing.displayName !== displayName);
+    (!existing.displayName && Boolean(authDisplayName));
 
   if (needsMerge) {
     await updateDoc(userRef, {
-      displayName: displayName || existing.displayName || 'Member',
+      displayName: resolvedName,
       email: email || existing.email || '',
       cart: mergedCart,
       wishlist: mergedWishlist,
@@ -198,7 +245,12 @@ export async function ensureUserDoc(
     });
   }
 
-  return { cart: mergedCart, wishlist: mergedWishlist };
+  return {
+    cart: mergedCart,
+    wishlist: mergedWishlist,
+    displayName: resolvedName,
+    addresses: cleanAddresses,
+  };
 }
 
 export async function saveUserCart(uid: string, cart: CartItem[]): Promise<void> {
@@ -215,6 +267,34 @@ export async function saveUserWishlist(uid: string, wishlist: string[]): Promise
     wishlist: sanitizeWishlist(wishlist),
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function updateUserDisplayName(user: User, nextName: string): Promise<string> {
+  const { auth: firebaseAuth, db: firestore } = requireReady();
+  const cleanName = clampString(nextName, 120);
+  if (!cleanName) {
+    throw new Error('Display name cannot be empty.');
+  }
+  const activeUser = firebaseAuth.currentUser || user;
+  await updateProfile(activeUser, { displayName: cleanName });
+  await updateDoc(doc(firestore, 'users', user.uid), {
+    displayName: cleanName,
+    updatedAt: serverTimestamp(),
+  });
+  return cleanName;
+}
+
+export async function saveUserAddresses(
+  uid: string,
+  addresses: SavedAddress[]
+): Promise<SavedAddress[]> {
+  const { db: firestore } = requireReady();
+  const clean = sanitizeSavedAddresses(addresses);
+  await updateDoc(doc(firestore, 'users', uid), {
+    addresses: clean,
+    updatedAt: serverTimestamp(),
+  });
+  return clean;
 }
 
 export async function signInEmail(email: string, password: string): Promise<User> {

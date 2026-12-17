@@ -33,7 +33,7 @@ const AppShell: React.FC = () => {
       <Header />
 
       <main id="main-content" tabIndex={-1}>
-        {route === 'account' ? (
+        {route === 'account' || route === 'profile' ? (
           <AccountPage />
         ) : route === 'admin' ? (
           <Suspense

@@ -2,7 +2,7 @@ export type ProductCategory = 'jackets' | 'watches';
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
 export type OrderStatus = 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 export type HeroCategory = 'all' | 'jackets' | 'watches';
-export type RouteView = 'store' | 'account' | 'admin';
+export type RouteView = 'store' | 'account' | 'profile' | 'admin';
 export type ColorSchemePreference = 'system' | 'light' | 'dark';
 
 export interface Product {
@@ -49,6 +49,12 @@ export interface ShippingAddress {
   city: string;
   state: string;
   postalCode: string;
+}
+
+export interface SavedAddress extends ShippingAddress {
+  id: string;
+  label: string;
+  isDefault: boolean;
 }
 
 export interface OrderItem {
