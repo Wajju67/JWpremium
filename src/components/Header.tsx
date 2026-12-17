@@ -11,6 +11,7 @@ export const Header: React.FC = () => {
     photoURL,
     isAdmin,
     announcement,
+    announcementReady,
     cart,
     wishlist,
     jumpToCategory,
@@ -26,7 +27,7 @@ export const Header: React.FC = () => {
   const firstName = user ? (displayName || user.displayName || user.email || 'Profile').split(' ')[0] : '';
 
   const barStyle: React.CSSProperties | undefined =
-    announcement.backgroundColor || announcement.textColor
+    announcementReady && (announcement.backgroundColor || announcement.textColor)
       ? {
           ...(announcement.backgroundColor
             ? { backgroundColor: announcement.backgroundColor }
@@ -37,8 +38,12 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      <div className="announcement-bar" style={barStyle}>
-        {announcement.text}
+      <div
+        className={`announcement-bar ${announcementReady ? '' : 'is-pending'}`}
+        style={barStyle}
+        aria-hidden={!announcementReady}
+      >
+        {announcementReady ? announcement.text : '\u00A0'}
       </div>
 
       <header className="site-header">

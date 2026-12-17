@@ -8,7 +8,13 @@
     letter-spacing: 0.1em;
     text-transform: uppercase;
     padding: 9px 16px;
+    min-height: 36px;
     text-align: center;
+  }
+
+  .announcement-bar.is-pending {
+    background-color: var(--bg-canvas);
+    color: transparent;
   }
 
   .announcement-bar strong {

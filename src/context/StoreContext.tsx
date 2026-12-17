@@ -30,6 +30,7 @@ import type {
 const CART_KEY = 'jw_store_cart_v1';
 const WISHLIST_KEY = 'jw_store_wishlist_v1';
 const ADDRESSES_KEY = 'jw_store_addresses_v1';
+const ANNOUNCEMENT_KEY = 'jw_store_announcement_v1';
 const THEME_KEY = 'color-scheme';
 
 function loadStorage<T>(key: string, fallback: T): T {
@@ -109,6 +110,7 @@ interface StoreContextValue {
   catalogLoaded: boolean;
   hero: HeroContent;
   announcement: AnnouncementContent;
+  announcementReady: boolean;
   cart: CartItem[];
   wishlist: string[];
   activeCategory: 'all' | ProductCategory;
@@ -153,7 +155,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [products, setProducts] = useState<Product[]>(STARTER_PRODUCTS);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [hero, setHero] = useState<HeroContent>(DEFAULT_HERO);
-  const [announcement, setAnnouncement] = useState<AnnouncementContent>(DEFAULT_ANNOUNCEMENT);
+  const [announcement, setAnnouncement] = useState<AnnouncementContent>(() =>
+    loadStorage<AnnouncementContent>(ANNOUNCEMENT_KEY, DEFAULT_ANNOUNCEMENT)
+  );
+  const [announcementReady, setAnnouncementReady] = useState<boolean>(() => {
+    if (!isConfigured()) return true;
+    try {
+      return Boolean(localStorage.getItem(ANNOUNCEMENT_KEY));
+    } catch {
+      return false;
+    }
+  });
 
   const [cart, setCart] = useState<CartItem[]>(() => loadStorage<CartItem[]>(CART_KEY, []));
   const [wishlist, setWishlist] = useState<string[]>(() =>
@@ -343,11 +355,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setHero(remoteHero ? { ...DEFAULT_HERO, ...remoteHero } : DEFAULT_HERO);
     });
 
-    const unsubAnnouncement = subscribeAnnouncementContent((remoteAnn) => {
-      setAnnouncement(remoteAnn ? { ...DEFAULT_ANNOUNCEMENT, ...remoteAnn } : DEFAULT_ANNOUNCEMENT);
-    });
+    const fallbackTimer = window.setTimeout(() => {
+      setAnnouncementReady(true);
+    }, 1500);
+
+    const unsubAnnouncement = subscribeAnnouncementContent(
+      (remoteAnn) => {
+        window.clearTimeout(fallbackTimer);
+        const next = remoteAnn ? { ...DEFAULT_ANNOUNCEMENT, ...remoteAnn } : DEFAULT_ANNOUNCEMENT;
+        setAnnouncement(next);
+        saveStorage(ANNOUNCEMENT_KEY, next);
+        setAnnouncementReady(true);
+      },
+      () => {
+        window.clearTimeout(fallbackTimer);
+        setAnnouncementReady(true);
+      }
+    );
 
     return () => {
+      window.clearTimeout(fallbackTimer);
       unsubProducts();
       unsubHero();
       unsubAnnouncement();
@@ -573,6 +600,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       catalogLoaded,
       hero,
       announcement,
+      announcementReady,
       cart,
       wishlist,
       activeCategory,
@@ -619,6 +647,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       catalogLoaded,
       hero,
       announcement,
+      announcementReady,
       cart,
       wishlist,
       activeCategory,
