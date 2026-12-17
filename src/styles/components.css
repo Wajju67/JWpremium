@@ -2061,12 +2061,6 @@
     display: none;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .hero-carousel-track {
-      scroll-behavior: smooth;
-    }
-  }
-
   .hero-slide {
     flex: 0 0 100%;
     min-width: 100%;
