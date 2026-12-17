@@ -8,6 +8,7 @@ export const Header: React.FC = () => {
     navigate,
     user,
     displayName,
+    photoURL,
     isAdmin,
     cart,
     wishlist,
@@ -136,10 +137,14 @@ export const Header: React.FC = () => {
               aria-label={user ? `Profile (${firstName})` : 'Sign in to your account'}
               onClick={() => navigate(user ? 'profile' : 'account')}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M5 21a7 7 0 0 1 14 0" />
-              </svg>
+              {user && photoURL ? (
+                <img src={photoURL} alt="" className="header-avatar-img" width={22} height={22} />
+              ) : (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M5 21a7 7 0 0 1 14 0" />
+                </svg>
+              )}
               <span className="btn-label">{user ? firstName : 'Account'}</span>
             </button>
 

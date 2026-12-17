@@ -184,6 +184,7 @@ export async function ensureUserDoc(
   cart: CartItem[];
   wishlist: string[];
   displayName: string;
+  photoURL: string;
   addresses: SavedAddress[];
 }> {
   const { db: firestore } = requireReady();
@@ -194,6 +195,7 @@ export async function ensureUserDoc(
     user.displayName || (user.email ? user.email.split('@')[0] : 'Member'),
     120
   );
+  const authPhoto = sanitizeImageSource(user.photoURL || '', 150000, '');
   const email = clampString(user.email || '', 200);
 
   if (!snap.exists()) {
@@ -202,6 +204,7 @@ export async function ensureUserDoc(
     await setDoc(userRef, {
       uid: user.uid,
       displayName: authDisplayName,
+      photoURL: authPhoto,
       email,
       cart: cleanCart,
       wishlist: cleanWishlist,
@@ -213,12 +216,14 @@ export async function ensureUserDoc(
       cart: cleanCart,
       wishlist: cleanWishlist,
       displayName: authDisplayName,
+      photoURL: authPhoto,
       addresses: [],
     };
   }
 
   const existing = snap.data() as {
     displayName?: string;
+    photoURL?: string;
     email?: string;
     cart?: CartItem[];
     wishlist?: string[];
@@ -227,6 +232,10 @@ export async function ensureUserDoc(
   const mergedCart = mergeCarts(existing.cart || [], initialCart);
   const mergedWishlist = mergeWishlists(existing.wishlist || [], initialWishlist);
   const resolvedName = clampString(existing.displayName || authDisplayName || 'Member', 120);
+  const resolvedPhoto =
+    typeof existing.photoURL === 'string'
+      ? sanitizeImageSource(existing.photoURL, 150000, '')
+      : authPhoto;
   const cleanAddresses = sanitizeSavedAddresses(existing.addresses || []);
 
   const needsMerge =
@@ -249,6 +258,7 @@ export async function ensureUserDoc(
     cart: mergedCart,
     wishlist: mergedWishlist,
     displayName: resolvedName,
+    photoURL: resolvedPhoto,
     addresses: cleanAddresses,
   };
 }
@@ -282,6 +292,23 @@ export async function updateUserDisplayName(user: User, nextName: string): Promi
     updatedAt: serverTimestamp(),
   });
   return cleanName;
+}
+
+export async function saveUserPhotoURL(user: User, nextPhotoURL: string): Promise<string> {
+  const { auth: firebaseAuth, db: firestore } = requireReady();
+  const cleanPhoto = nextPhotoURL.trim() ? sanitizeImageSource(nextPhotoURL, 150000, '') : '';
+  if (nextPhotoURL.trim() && !cleanPhoto) {
+    throw new Error('Please choose a valid image file or URL.');
+  }
+  await updateDoc(doc(firestore, 'users', user.uid), {
+    photoURL: cleanPhoto,
+    updatedAt: serverTimestamp(),
+  });
+  if (!cleanPhoto || (!cleanPhoto.startsWith('data:') && cleanPhoto.length <= 2000)) {
+    const activeUser = firebaseAuth.currentUser || user;
+    await updateProfile(activeUser, { photoURL: cleanPhoto }).catch(() => {});
+  }
+  return cleanPhoto;
 }
 
 export async function saveUserAddresses(

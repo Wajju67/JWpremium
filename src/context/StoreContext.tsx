@@ -8,6 +8,7 @@ import {
   sanitizeSavedAddresses,
   saveUserAddresses,
   saveUserCart,
+  saveUserPhotoURL,
   saveUserWishlist,
   subscribeAuth,
   subscribeCatalogProducts,
@@ -94,9 +95,11 @@ interface StoreContextValue {
   authReady: boolean;
   isAdmin: boolean;
   displayName: string;
+  photoURL: string;
   savedAddresses: SavedAddress[];
   defaultAddress: SavedAddress | null;
   updateDisplayName: (nextName: string) => Promise<void>;
+  updateProfilePhoto: (nextPhotoURL: string) => Promise<void>;
   saveAddress: (address: Omit<SavedAddress, 'id'> & { id?: string }) => Promise<void>;
   deleteAddress: (addressId: string) => Promise<void>;
   setDefaultAddress: (addressId: string) => Promise<void>;
@@ -139,6 +142,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [authReady, setAuthReady] = useState(!isConfigured());
   const [isAdmin, setIsAdmin] = useState(false);
   const [displayName, setDisplayName] = useState('');
+  const [photoURL, setPhotoURL] = useState('');
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>(() =>
     sanitizeSavedAddresses(loadStorage<SavedAddress[]>(ADDRESSES_KEY, []))
   );
@@ -274,12 +278,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!nextUser) {
         setIsAdmin(false);
         setDisplayName('');
+        setPhotoURL('');
         setSavedAddresses(sanitizeSavedAddresses(loadStorage<SavedAddress[]>(ADDRESSES_KEY, [])));
         return;
       }
 
       const fallbackName = nextUser.displayName || (nextUser.email ? nextUser.email.split('@')[0] : 'Member');
+      const fallbackPhoto = nextUser.photoURL || '';
       setDisplayName(fallbackName);
+      setPhotoURL(fallbackPhoto);
 
       if (!isConfigured()) {
         setIsAdmin(false);
@@ -300,6 +307,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setWishlist(synced.wishlist);
         saveStorage(WISHLIST_KEY, synced.wishlist);
         setDisplayName(synced.displayName || fallbackName);
+        setPhotoURL(synced.photoURL);
         setSavedAddresses(synced.addresses);
         saveStorage(ADDRESSES_KEY, synced.addresses);
         setIsAdmin(adminStatus.isAdmin);
@@ -470,6 +478,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [user, showToast]
   );
 
+  const updateProfilePhoto = useCallback(
+    async (nextPhotoURL: string) => {
+      if (user && isConfigured()) {
+        const saved = await saveUserPhotoURL(user, nextPhotoURL);
+        setPhotoURL(saved);
+        showToast(saved ? 'Profile picture updated' : 'Profile picture removed');
+        return;
+      }
+      setPhotoURL(nextPhotoURL.trim());
+      showToast(nextPhotoURL.trim() ? 'Profile picture updated' : 'Profile picture removed');
+    },
+    [user, showToast]
+  );
+
   const saveAddress = useCallback(
     async (input: Omit<SavedAddress, 'id'> & { id?: string }) => {
       const id =
@@ -530,9 +552,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       authReady,
       isAdmin,
       displayName,
+      photoURL,
       savedAddresses,
       defaultAddress,
       updateDisplayName,
+      updateProfilePhoto,
       saveAddress,
       deleteAddress,
       setDefaultAddress,
@@ -573,9 +597,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       authReady,
       isAdmin,
       displayName,
+      photoURL,
       savedAddresses,
       defaultAddress,
       updateDisplayName,
+      updateProfilePhoto,
       saveAddress,
       deleteAddress,
       setDefaultAddress,

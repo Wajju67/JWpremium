@@ -1,7 +1,7 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { formatFirebaseError, getUserOrders, isConfigured, logout } from '../lib/firebase';
-import { formatINR, formatOrderDate, getProductPriceRange } from '../lib/format';
+import { compressImageFile, formatINR, formatOrderDate, getProductPriceRange } from '../lib/format';
 import type { OrderRecord, SavedAddress } from '../types';
 
 type ProfileTab = 'overview' | 'addresses' | 'wishlist' | 'orders';
@@ -34,9 +34,11 @@ export const ProfilePage: React.FC = () => {
     user,
     isAdmin,
     displayName,
+    photoURL,
     savedAddresses,
     defaultAddress,
     updateDisplayName,
+    updateProfilePhoto,
     saveAddress,
     deleteAddress,
     setDefaultAddress,
@@ -51,10 +53,21 @@ export const ProfilePage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
 
-  // Display name state
+  // Display name & profile photo state
   const [nameInput, setNameInput] = useState(displayName);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameStatus, setNameStatus] = useState<{ text: string; error: boolean }>({
+    text: '',
+    error: false,
+  });
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoUrlInput, setPhotoUrlInput] = useState(
+    photoURL && !photoURL.startsWith('data:') ? photoURL : ''
+  );
+  const [photoError, setPhotoError] = useState(false);
+  const [photoStatus, setPhotoStatus] = useState<{ text: string; error: boolean }>({
     text: '',
     error: false,
   });
@@ -80,6 +93,11 @@ export const ProfilePage: React.FC = () => {
   useEffect(() => {
     setNameInput(displayName);
   }, [displayName]);
+
+  useEffect(() => {
+    setPhotoError(false);
+    setPhotoUrlInput(photoURL && !photoURL.startsWith('data:') ? photoURL : '');
+  }, [photoURL]);
 
   useEffect(() => {
     if (!user || !isConfigured()) {
@@ -137,6 +155,55 @@ export const ProfilePage: React.FC = () => {
       setNameStatus({ text: formatFirebaseError(err), error: true });
     } finally {
       setNameBusy(false);
+    }
+  };
+
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoStatus({ text: 'Compressing & uploading photo...', error: false });
+    try {
+      const dataUrl = await compressImageFile(file, 360, 90000);
+      await updateProfilePhoto(dataUrl);
+      setPhotoStatus({ text: 'Profile picture updated.', error: false });
+    } catch (err) {
+      setPhotoStatus({ text: formatFirebaseError(err), error: true });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleSavePhotoUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = photoUrlInput.trim();
+    if (!trimmed) {
+      setPhotoStatus({ text: 'Paste an image URL or upload a photo file.', error: true });
+      return;
+    }
+    setPhotoBusy(true);
+    setPhotoStatus({ text: '', error: false });
+    try {
+      await updateProfilePhoto(trimmed);
+      setPhotoStatus({ text: 'Profile picture URL saved.', error: false });
+    } catch (err) {
+      setPhotoStatus({ text: formatFirebaseError(err), error: true });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setPhotoBusy(true);
+    setPhotoStatus({ text: '', error: false });
+    try {
+      await updateProfilePhoto('');
+      setPhotoStatus({ text: 'Profile picture removed.', error: false });
+    } catch (err) {
+      setPhotoStatus({ text: formatFirebaseError(err), error: true });
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -245,8 +312,17 @@ export const ProfilePage: React.FC = () => {
       <section className="profile-shell" aria-labelledby="profile-heading">
         <aside className="profile-sidebar">
           <div>
-            <div className="profile-avatar" aria-hidden="true">
-              {initials}
+            <div className="profile-avatar" aria-hidden={!(photoURL && !photoError)}>
+              {photoURL && !photoError ? (
+                <img
+                  src={photoURL}
+                  alt={displayName ? `${displayName} profile picture` : 'Profile picture'}
+                  className="profile-avatar-img"
+                  onError={() => setPhotoError(true)}
+                />
+              ) : (
+                initials
+              )}
             </div>
             <span className="kicker profile-kicker">Member Atelier</span>
             <h1 id="profile-heading">{displayName || 'J&W Member'}</h1>
@@ -336,11 +412,92 @@ export const ProfilePage: React.FC = () => {
               <div className="profile-card">
                 <span className="kicker">Identity</span>
                 <h2 className="section-heading" style={{ fontSize: '22px', marginBottom: '6px' }}>
-                  Display Name
+                  Profile Picture &amp; Name
                 </h2>
                 <p className="product-sub" style={{ marginBottom: '18px' }}>
-                  This name appears across your account, saved shipping preferences, and order records.
+                  Customize your avatar and display name across your J&amp;W account.
                 </p>
+
+                <div className="profile-photo-box">
+                  <div className="profile-photo-preview" aria-hidden={!(photoURL && !photoError)}>
+                    {photoURL && !photoError ? (
+                      <img
+                        src={photoURL}
+                        alt={displayName ? `${displayName} preview` : 'Profile preview'}
+                        onError={() => setPhotoError(true)}
+                      />
+                    ) : (
+                      initials
+                    )}
+                  </div>
+
+                  <div className="profile-photo-controls">
+                    <div className="cta-row" style={{ gap: '8px' }}>
+                      <input
+                        ref={fileInputRef}
+                        id={`${uidPrefix}-photo-file`}
+                        type="file"
+                        accept="image/*"
+                        className="visually-hidden"
+                        onChange={handlePhotoFileChange}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={photoBusy}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        {photoBusy ? 'Uploading...' : 'Upload Photo'}
+                      </button>
+                      {photoURL ? (
+                        <button
+                          type="button"
+                          className="link-muted"
+                          disabled={photoBusy}
+                          onClick={handleRemovePhoto}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <form className="profile-photo-url-row" onSubmit={handleSavePhotoUrl}>
+                      <label htmlFor={`${uidPrefix}-photo-url`} className="visually-hidden">
+                        Profile picture image URL
+                      </label>
+                      <input
+                        id={`${uidPrefix}-photo-url`}
+                        name="photoUrl"
+                        type="url"
+                        className="field-input"
+                        placeholder="Or paste image URL (https://...)"
+                        value={photoUrlInput}
+                        onChange={(e) => {
+                          setPhotoUrlInput(e.target.value);
+                          if (photoStatus.text) setPhotoStatus({ text: '', error: false });
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="btn btn-outline btn-sm"
+                        disabled={photoBusy}
+                      >
+                        Apply
+                      </button>
+                    </form>
+
+                    {photoStatus.text ? (
+                      <p
+                        className={`status-text ${photoStatus.error ? 'is-error' : ''}`}
+                        style={{ marginTop: '8px', marginBottom: 0 }}
+                        role="status"
+                        aria-live="polite"
+                      >
+                        {photoStatus.text}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
 
                 <form className="form-grid" onSubmit={handleSaveName}>
                   <div className="field-group">

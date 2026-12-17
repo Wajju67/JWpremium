@@ -40,6 +40,7 @@ rules_version = '2';
 //   - uid: string (required, immutable, must equal {userId})
 //   - displayName: string (required, <= 120 chars)
 //   - email: string (required, <= 200 chars, valid email format if non-empty)
+//   - photoURL: string (optional, 0..150000 chars; empty string, relative path, HTTPS URL, or base64 image data URI)
 //   - cart: list (required, <= 50 items)
 //   - wishlist: list (required, <= 100 items)
 //   - addresses: list (optional, 0..10 address maps; expected shape: { id, label, fullName, phone, street, city, state, postalCode, isDefault })
@@ -156,7 +157,7 @@ service cloud.firestore {
     // Domain Validators (Used in BOTH create and update where applicable)
     // ========================================================================
 
-    // Validate user profile, cart, wishlist, and optional addresses document schema & bounds
+    // Validate user profile, cart, wishlist, and optional photoURL / addresses document schema & bounds
     function isValidUser(data, userId) {
       let requiredFields = [
         'uid',
@@ -171,6 +172,7 @@ service cloud.firestore {
         'uid',
         'displayName',
         'email',
+        'photoURL',
         'cart',
         'wishlist',
         'addresses',
@@ -184,6 +186,9 @@ service cloud.firestore {
              isValidString(data.displayName, 0, 120) &&
              isValidString(data.email, 0, 200) &&
              (data.email.size() == 0 || isValidEmail(data.email)) &&
+             (!('photoURL' in data) ||
+              (data.photoURL is string &&
+               (data.photoURL.size() == 0 || isValidImageValue(data.photoURL, 150000)))) &&
              isValidList(data.cart, 0, 50) &&
              isValidList(data.wishlist, 0, 100) &&
              (!('addresses' in data) ||
