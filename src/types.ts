@@ -1,0 +1,91 @@
+export type ProductCategory = 'jackets' | 'watches';
+export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
+export type OrderStatus = 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+export type HeroCategory = 'all' | 'jackets' | 'watches';
+export type RouteView = 'store' | 'account' | 'admin';
+export type ColorSchemePreference = 'system' | 'light' | 'dark';
+
+export interface Product {
+  id: string;
+  category: ProductCategory;
+  categoryLabel: string;
+  badge: string;
+  name: string;
+  subtitle: string;
+  price: number;
+  stockStatus: StockStatus;
+  stockCount: number;
+  image: string;
+  images: string[];
+  variants: string[];
+  variantLabel: string;
+  description: string;
+  highlights: string[];
+  sortOrder: number;
+  createdMillis?: number;
+}
+
+export interface Pairing {
+  id: string;
+  tag: string;
+  title: string;
+  description: string;
+  productIds: [string, string];
+  bundlePrice: number;
+  originalPrice: number;
+}
+
+export interface CartItem {
+  id: string;
+  variant: string;
+  qty: number;
+}
+
+export interface ShippingAddress {
+  fullName: string;
+  phone: string;
+  street: string;
+  city: string;
+  state: string;
+  postalCode: string;
+}
+
+export interface OrderItem {
+  id: string;
+  name: string;
+  variant: string;
+  qty: number;
+  unitPrice: number;
+}
+
+export interface OrderRecord {
+  id: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  shippingAddress: ShippingAddress;
+  items: OrderItem[];
+  subtotal: number;
+  currency: 'INR';
+  status: OrderStatus;
+  createdMillis: number;
+}
+
+export interface HeroContent {
+  eyebrow: string;
+  titleLine1: string;
+  titleLine2: string;
+  subtitle: string;
+  image: string;
+  imageAlt: string;
+  primaryCtaLabel: string;
+  primaryCtaCategory: HeroCategory;
+  secondaryCtaLabel: string;
+  secondaryCtaCategory: HeroCategory;
+}
+
+export interface AdminAccessStatus {
+  isAdmin: boolean;
+  reason: 'ok' | 'not-signed-in' | 'missing-admin-doc' | 'rules-not-published' | 'error';
+  message?: string;
+}

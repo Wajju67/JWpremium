@@ -1,0 +1,699 @@
+import { initializeApp, type FirebaseApp } from 'firebase/app';
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  sendPasswordResetEmail,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  type Auth,
+  type User,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  addDoc,
+  query,
+  where,
+  getDocs,
+  onSnapshot,
+  writeBatch,
+  serverTimestamp,
+  type Firestore,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebaseConfig';
+import { clampString, sanitizeImageSource } from './format';
+import type {
+  AdminAccessStatus,
+  CartItem,
+  HeroCategory,
+  HeroContent,
+  OrderItem,
+  OrderRecord,
+  OrderStatus,
+  Product,
+  ShippingAddress,
+  StockStatus,
+} from '../types';
+
+const configured = isFirebaseConfigured();
+
+let app: FirebaseApp | null = null;
+let auth: Auth | null = null;
+let db: Firestore | null = null;
+
+if (configured) {
+  app = initializeApp(FIREBASE_CONFIG);
+  auth = getAuth(app);
+  db = getFirestore(app);
+}
+
+export function isConfigured(): boolean {
+  return configured && Boolean(auth) && Boolean(db);
+}
+
+function requireReady(): { auth: Auth; db: Firestore } {
+  if (!configured || !auth || !db) {
+    throw new Error('Firebase is not configured yet.');
+  }
+  return { auth, db };
+}
+
+export function formatFirebaseError(error: unknown): string {
+  const err = error as { code?: string; message?: string };
+  const code = err?.code || '';
+  switch (code) {
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled. Contact support for help.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Incorrect email or password. Please check your details and try again.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Try signing in instead.';
+    case 'auth/weak-password':
+      return 'Please choose a stronger password (at least 6 characters).';
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in was cancelled before completing.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the sign-in popup. Please allow popups for this site.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Console (Authentication -> Settings -> Authorized domains).';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'permission-denied':
+      return 'Firestore permission denied. Make sure firestore.rules are published in Firebase Console.';
+    default:
+      return err?.message || 'Something went wrong. Please try again.';
+  }
+}
+
+function sanitizeCart(cart: CartItem[]): CartItem[] {
+  if (!Array.isArray(cart)) return [];
+  return cart
+    .slice(0, 50)
+    .filter((entry) => entry && typeof entry.id === 'string' && Number(entry.qty) > 0)
+    .map((entry) => ({
+      id: clampString(entry.id, 80),
+      variant: clampString(entry.variant || 'Standard', 60),
+      qty: Math.min(99, Math.max(1, Math.floor(Number(entry.qty)))),
+    }));
+}
+
+function sanitizeWishlist(wishlist: string[]): string[] {
+  if (!Array.isArray(wishlist)) return [];
+  return [...new Set(wishlist.filter((id) => typeof id === 'string' && id.trim()))].slice(0, 100);
+}
+
+function mergeCarts(remoteCart: CartItem[], localCart: CartItem[]): CartItem[] {
+  const merged = sanitizeCart(remoteCart).map((item) => ({ ...item }));
+  for (const localItem of sanitizeCart(localCart)) {
+    const existing = merged.find(
+      (entry) => entry.id === localItem.id && entry.variant === localItem.variant
+    );
+    if (existing) {
+      existing.qty = Math.max(existing.qty, localItem.qty);
+    } else if (merged.length < 50) {
+      merged.push(localItem);
+    }
+  }
+  return merged;
+}
+
+function mergeWishlists(remoteWishlist: string[], localWishlist: string[]): string[] {
+  return sanitizeWishlist([...(remoteWishlist || []), ...(localWishlist || [])]);
+}
+
+export function subscribeAuth(callback: (user: User | null) => void): () => void {
+  if (!configured || !auth) {
+    callback(null);
+    return () => {};
+  }
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function ensureUserDoc(
+  user: User,
+  initialCart: CartItem[] = [],
+  initialWishlist: string[] = []
+): Promise<{ cart: CartItem[]; wishlist: string[] }> {
+  const { db: firestore } = requireReady();
+  const userRef = doc(firestore, 'users', user.uid);
+  const snap = await getDoc(userRef);
+
+  const displayName = clampString(
+    user.displayName || (user.email ? user.email.split('@')[0] : 'Member'),
+    120
+  );
+  const email = clampString(user.email || '', 200);
+
+  if (!snap.exists()) {
+    const cleanCart = sanitizeCart(initialCart);
+    const cleanWishlist = sanitizeWishlist(initialWishlist);
+    await setDoc(userRef, {
+      uid: user.uid,
+      displayName,
+      email,
+      cart: cleanCart,
+      wishlist: cleanWishlist,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { cart: cleanCart, wishlist: cleanWishlist };
+  }
+
+  const existing = snap.data() as {
+    displayName?: string;
+    email?: string;
+    cart?: CartItem[];
+    wishlist?: string[];
+  };
+  const mergedCart = mergeCarts(existing.cart || [], initialCart);
+  const mergedWishlist = mergeWishlists(existing.wishlist || [], initialWishlist);
+
+  const needsMerge =
+    JSON.stringify(mergedCart) !== JSON.stringify(sanitizeCart(existing.cart || [])) ||
+    JSON.stringify(mergedWishlist) !==
+      JSON.stringify(sanitizeWishlist(existing.wishlist || [])) ||
+    (displayName && existing.displayName !== displayName);
+
+  if (needsMerge) {
+    await updateDoc(userRef, {
+      displayName: displayName || existing.displayName || 'Member',
+      email: email || existing.email || '',
+      cart: mergedCart,
+      wishlist: mergedWishlist,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  return { cart: mergedCart, wishlist: mergedWishlist };
+}
+
+export async function saveUserCart(uid: string, cart: CartItem[]): Promise<void> {
+  const { db: firestore } = requireReady();
+  await updateDoc(doc(firestore, 'users', uid), {
+    cart: sanitizeCart(cart),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function saveUserWishlist(uid: string, wishlist: string[]): Promise<void> {
+  const { db: firestore } = requireReady();
+  await updateDoc(doc(firestore, 'users', uid), {
+    wishlist: sanitizeWishlist(wishlist),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function signInEmail(email: string, password: string): Promise<User> {
+  const { auth: firebaseAuth } = requireReady();
+  const cred = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password);
+  await ensureUserDoc(cred.user);
+  return cred.user;
+}
+
+export async function signUpEmail(name: string, email: string, password: string): Promise<User> {
+  const { auth: firebaseAuth } = requireReady();
+  const cred = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password);
+  const cleanName = clampString(name, 120);
+  if (cleanName) {
+    await updateProfile(cred.user, { displayName: cleanName });
+  }
+  await ensureUserDoc(cred.user);
+  return cred.user;
+}
+
+export async function signInGoogle(): Promise<User> {
+  const { auth: firebaseAuth } = requireReady();
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(firebaseAuth, provider);
+  await ensureUserDoc(cred.user);
+  return cred.user;
+}
+
+export async function resetPassword(email: string): Promise<void> {
+  const { auth: firebaseAuth } = requireReady();
+  await sendPasswordResetEmail(firebaseAuth, email.trim());
+}
+
+export async function logout(): Promise<void> {
+  const { auth: firebaseAuth } = requireReady();
+  await signOut(firebaseAuth);
+}
+
+export async function createOrder(
+  user: User,
+  payload: { shippingAddress: ShippingAddress; items: OrderItem[]; subtotal: number }
+): Promise<string> {
+  const { db: firestore } = requireReady();
+
+  const cleanAddress: ShippingAddress = {
+    fullName: clampString(payload.shippingAddress.fullName, 120),
+    phone: clampString(payload.shippingAddress.phone, 30),
+    street: clampString(payload.shippingAddress.street, 250),
+    city: clampString(payload.shippingAddress.city, 100),
+    state: clampString(payload.shippingAddress.state, 100),
+    postalCode: clampString(payload.shippingAddress.postalCode, 20),
+  };
+
+  const docRef = await addDoc(collection(firestore, 'orders'), {
+    userId: user.uid,
+    customerName: clampString(user.displayName || cleanAddress.fullName, 120),
+    customerEmail: clampString(user.email || '', 200),
+    shippingAddress: cleanAddress,
+    items: payload.items.slice(0, 50).map((item) => ({
+      id: clampString(item.id, 80),
+      name: clampString(item.name, 120),
+      variant: clampString(item.variant, 60),
+      qty: Math.max(1, Math.floor(Number(item.qty))),
+      unitPrice: Number(item.unitPrice),
+    })),
+    subtotal: Number(payload.subtotal),
+    currency: 'INR',
+    status: 'placed',
+    createdAt: serverTimestamp(),
+  });
+
+  await saveUserCart(user.uid, []);
+  return docRef.id;
+}
+
+export async function getUserOrders(uid: string): Promise<OrderRecord[]> {
+  const { db: firestore } = requireReady();
+  const q = query(collection(firestore, 'orders'), where('userId', '==', uid));
+  const snapshot = await getDocs(q);
+  const orders: OrderRecord[] = [];
+  snapshot.forEach((docSnap) => {
+    const data = docSnap.data() as Omit<OrderRecord, 'id' | 'createdMillis'> & {
+      createdAt?: { toMillis?: () => number };
+    };
+    const createdMillis =
+      data.createdAt && typeof data.createdAt.toMillis === 'function'
+        ? data.createdAt.toMillis()
+        : 0;
+    orders.push({
+      id: docSnap.id,
+      userId: data.userId,
+      customerName: data.customerName,
+      customerEmail: data.customerEmail,
+      shippingAddress: data.shippingAddress,
+      items: data.items || [],
+      subtotal: Number(data.subtotal || 0),
+      currency: 'INR',
+      status: data.status || 'placed',
+      createdMillis,
+    });
+  });
+  orders.sort((a, b) => b.createdMillis - a.createdMillis);
+  return orders;
+}
+
+export async function getAdminAccessStatus(uid?: string): Promise<AdminAccessStatus> {
+  if (!configured || !db || !uid) {
+    return { isAdmin: false, reason: 'not-signed-in' };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'admins', uid));
+    if (snap.exists()) {
+      return { isAdmin: true, reason: 'ok' };
+    }
+    return { isAdmin: false, reason: 'missing-admin-doc' };
+  } catch (err) {
+    const fbErr = err as { code?: string };
+    if (fbErr?.code === 'permission-denied') {
+      return { isAdmin: false, reason: 'rules-not-published' };
+    }
+    return {
+      isAdmin: false,
+      reason: 'error',
+      message: formatFirebaseError(err),
+    };
+  }
+}
+
+function normalizeStockStatus(status: unknown, stockCount?: number): StockStatus {
+  if (status === 'out_of_stock' || status === 'low_stock' || status === 'in_stock') {
+    return status;
+  }
+  if (typeof stockCount === 'number' && stockCount <= 0) {
+    return 'out_of_stock';
+  }
+  return 'in_stock';
+}
+
+function sanitizeProductImages(imagesInput: unknown, fallbackImage?: string): string[] {
+  const rawList = Array.isArray(imagesInput)
+    ? imagesInput
+    : String(imagesInput || '')
+        .split(/[\n,]/)
+        .map((s) => s.trim());
+
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const entry of rawList) {
+    const val = sanitizeImageSource(entry, 150000, '');
+    if (val && !seen.has(val)) {
+      seen.add(val);
+      clean.push(val);
+    }
+    if (clean.length >= 10) break;
+  }
+
+  const fallback = sanitizeImageSource(
+    fallbackImage || 'images/jw-jacket-1.jpg',
+    150000,
+    'images/jw-jacket-1.jpg'
+  );
+  if (clean.length === 0 && fallback) {
+    clean.push(fallback);
+  }
+  return clean;
+}
+
+function sanitizeProductPayload(input: Partial<Product> & { id: string }, docId: string): Product {
+  const category = input.category === 'watches' ? 'watches' : 'jackets';
+  const categoryLabel =
+    clampString(input.categoryLabel, 40) || (category === 'watches' ? 'Watch' : 'Jacket');
+  const parsedPrice = Number(input.price);
+  const price = Number.isFinite(parsedPrice)
+    ? Math.min(10000000, Math.max(0, Math.round(parsedPrice * 100) / 100))
+    : 0;
+  const parsedCount = Number(input.stockCount);
+  const stockCount = Number.isFinite(parsedCount)
+    ? Math.min(100000, Math.max(0, Math.floor(parsedCount)))
+    : 12;
+  const stockStatus = normalizeStockStatus(input.stockStatus, stockCount);
+
+  const variants = (Array.isArray(input.variants) ? input.variants : [])
+    .map((v) => clampString(v, 60))
+    .filter(Boolean)
+    .slice(0, 20);
+  if (variants.length === 0) {
+    variants.push(category === 'watches' ? 'Standard Strap' : 'Standard');
+  }
+
+  const highlights = (Array.isArray(input.highlights) ? input.highlights : [])
+    .map((h) => clampString(h, 200))
+    .filter(Boolean)
+    .slice(0, 15);
+
+  const parsedSort = Number(input.sortOrder);
+  const sortOrder = Number.isFinite(parsedSort)
+    ? Math.min(100000, Math.max(0, Math.floor(parsedSort)))
+    : 0;
+
+  const images = sanitizeProductImages(input.images, input.image);
+  const primaryImage = images[0] || 'images/jw-jacket-1.jpg';
+
+  return {
+    id: clampString(docId || input.id, 80),
+    category,
+    categoryLabel,
+    badge: clampString(input.badge || '', 40),
+    name: clampString(input.name || '', 120),
+    subtitle: clampString(input.subtitle || '', 180),
+    price,
+    stockStatus,
+    stockCount,
+    image: primaryImage,
+    images,
+    variants,
+    variantLabel:
+      clampString(input.variantLabel, 60) ||
+      (category === 'watches' ? 'Select Strap' : 'Select Size'),
+    description: clampString(input.description || '', 1500),
+    highlights,
+    sortOrder,
+  };
+}
+
+export function subscribeCatalogProducts(
+  onData: (products: Product[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const { db: firestore } = requireReady();
+  return onSnapshot(
+    collection(firestore, 'products'),
+    (snapshot) => {
+      const items: Product[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as Partial<Product> & {
+          createdAt?: { toMillis?: () => number };
+        };
+        const createdMillis =
+          data.createdAt && typeof data.createdAt.toMillis === 'function'
+            ? data.createdAt.toMillis()
+            : 0;
+        const images = sanitizeProductImages(data.images, data.image);
+        items.push({
+          id: data.id || docSnap.id,
+          category: data.category === 'watches' ? 'watches' : 'jackets',
+          categoryLabel: data.categoryLabel || (data.category === 'watches' ? 'Watch' : 'Jacket'),
+          badge: data.badge || '',
+          name: data.name || 'Untitled Piece',
+          subtitle: data.subtitle || '',
+          price: Number(data.price || 0),
+          stockStatus: normalizeStockStatus(data.stockStatus, data.stockCount),
+          stockCount: typeof data.stockCount === 'number' ? data.stockCount : 12,
+          image: images[0] || data.image || 'images/jw-jacket-1.jpg',
+          images,
+          variants: Array.isArray(data.variants) && data.variants.length > 0 ? data.variants : ['Standard'],
+          variantLabel: data.variantLabel || 'Select Option',
+          description: data.description || '',
+          highlights: Array.isArray(data.highlights) ? data.highlights : [],
+          sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+          createdMillis,
+        });
+      });
+      items.sort((a, b) => {
+        if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+        return (b.createdMillis || 0) - (a.createdMillis || 0);
+      });
+      onData(items);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function upsertProduct(
+  productInput: Partial<Product> & { id: string },
+  isNew = false
+): Promise<Product> {
+  const { db: firestore } = requireReady();
+  const docId = clampString(productInput.id, 80);
+  if (!docId) throw new Error('Product ID is required.');
+
+  const clean = sanitizeProductPayload(productInput, docId);
+  const productRef = doc(firestore, 'products', docId);
+
+  if (isNew) {
+    await setDoc(productRef, {
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    const { id: _immutableId, ...updatable } = clean;
+    await updateDoc(productRef, {
+      ...updatable,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return clean;
+}
+
+export async function updateProductFields(
+  productId: string,
+  patch: Partial<Pick<Product, 'price' | 'stockCount' | 'stockStatus'>>
+): Promise<void> {
+  const { db: firestore } = requireReady();
+  const cleanId = clampString(productId, 80);
+  if (!cleanId) throw new Error('Product ID is required.');
+
+  const updatePayload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if ('price' in patch) {
+    const parsedPrice = Number(patch.price);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      throw new Error('Price must be 0 or greater.');
+    }
+    updatePayload.price = Math.min(10000000, Math.round(parsedPrice * 100) / 100);
+  }
+  if ('stockCount' in patch) {
+    const parsedCount = Number(patch.stockCount);
+    if (!Number.isFinite(parsedCount) || parsedCount < 0) {
+      throw new Error('Stock quantity must be 0 or greater.');
+    }
+    updatePayload.stockCount = Math.min(100000, Math.floor(parsedCount));
+  }
+  if ('stockStatus' in patch) {
+    updatePayload.stockStatus = normalizeStockStatus(
+      patch.stockStatus,
+      updatePayload.stockCount as number | undefined
+    );
+  }
+
+  await updateDoc(doc(firestore, 'products', cleanId), updatePayload);
+}
+
+export async function deleteProduct(productId: string): Promise<void> {
+  const { db: firestore } = requireReady();
+  const cleanId = clampString(productId, 80);
+  if (!cleanId) throw new Error('Product ID is required.');
+  await deleteDoc(doc(firestore, 'products', cleanId));
+}
+
+export async function seedDefaultProducts(defaultProducts: Product[]): Promise<number> {
+  const { db: firestore } = requireReady();
+  let imported = 0;
+
+  for (let i = 0; i < defaultProducts.length; i += 1) {
+    const item = defaultProducts[i];
+    const cleanId = clampString(item.id, 80);
+    if (!cleanId) continue;
+
+    const ref = doc(firestore, 'products', cleanId);
+    const existing = await getDoc(ref);
+    if (existing.exists()) continue;
+
+    const clean = sanitizeProductPayload(
+      {
+        ...item,
+        stockStatus: item.stockStatus || 'in_stock',
+        stockCount: typeof item.stockCount === 'number' ? item.stockCount : 12,
+        sortOrder: i + 1,
+      },
+      cleanId
+    );
+    await setDoc(ref, {
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    imported += 1;
+  }
+
+  return imported;
+}
+
+export async function saveProductOrder(orderedIds: string[]): Promise<void> {
+  const { db: firestore } = requireReady();
+  const cleanIds = orderedIds.map((id) => clampString(id, 80)).filter(Boolean);
+  for (let offset = 0; offset < cleanIds.length; offset += 450) {
+    const batch = writeBatch(firestore);
+    const slice = cleanIds.slice(offset, offset + 450);
+    slice.forEach((id, idx) => {
+      batch.update(doc(firestore, 'products', id), {
+        sortOrder: offset + idx + 1,
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  }
+}
+
+export function subscribeAllOrders(
+  onData: (orders: OrderRecord[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const { db: firestore } = requireReady();
+  return onSnapshot(
+    collection(firestore, 'orders'),
+    (snapshot) => {
+      const orders: OrderRecord[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as Omit<OrderRecord, 'id' | 'createdMillis'> & {
+          createdAt?: { toMillis?: () => number };
+        };
+        const createdMillis =
+          data.createdAt && typeof data.createdAt.toMillis === 'function'
+            ? data.createdAt.toMillis()
+            : 0;
+        orders.push({
+          id: docSnap.id,
+          userId: data.userId,
+          customerName: data.customerName,
+          customerEmail: data.customerEmail,
+          shippingAddress: data.shippingAddress,
+          items: data.items || [],
+          subtotal: Number(data.subtotal || 0),
+          currency: 'INR',
+          status: data.status || 'placed',
+          createdMillis,
+        });
+      });
+      orders.sort((a, b) => b.createdMillis - a.createdMillis);
+      onData(orders);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
+  const { db: firestore } = requireReady();
+  const cleanId = clampString(orderId, 120);
+  if (!cleanId) throw new Error('Order ID is required.');
+  await updateDoc(doc(firestore, 'orders', cleanId), { status });
+}
+
+function sanitizeHeroCategory(cat: unknown): HeroCategory {
+  return cat === 'all' || cat === 'jackets' || cat === 'watches' ? cat : 'jackets';
+}
+
+export function subscribeHeroContent(
+  onData: (hero: HeroContent | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const { db: firestore } = requireReady();
+  return onSnapshot(
+    doc(firestore, 'siteContent', 'hero'),
+    (snap) => {
+      onData(snap.exists() ? (snap.data() as HeroContent) : null);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function saveHeroContent(heroInput: HeroContent): Promise<HeroContent> {
+  const { db: firestore } = requireReady();
+  const payload: HeroContent = {
+    eyebrow: clampString(heroInput.eyebrow || '', 80),
+    titleLine1: clampString(heroInput.titleLine1 || 'Architectural Jackets.', 100),
+    titleLine2: clampString(heroInput.titleLine2 || '', 100),
+    subtitle: clampString(heroInput.subtitle || '', 400),
+    image: sanitizeImageSource(heroInput.image, 260000, 'images/jw-hero-banner.jpg'),
+    imageAlt: clampString(heroInput.imageAlt || '', 250),
+    primaryCtaLabel: clampString(heroInput.primaryCtaLabel || 'Shop Jackets', 50),
+    primaryCtaCategory: sanitizeHeroCategory(heroInput.primaryCtaCategory),
+    secondaryCtaLabel: clampString(heroInput.secondaryCtaLabel || '', 50),
+    secondaryCtaCategory: sanitizeHeroCategory(heroInput.secondaryCtaCategory || 'watches'),
+  };
+  await setDoc(doc(firestore, 'siteContent', 'hero'), {
+    ...payload,
+    updatedAt: serverTimestamp(),
+  });
+  return payload;
+}
+
+export async function resetHeroContent(): Promise<void> {
+  const { db: firestore } = requireReady();
+  await deleteDoc(doc(firestore, 'siteContent', 'hero'));
+}

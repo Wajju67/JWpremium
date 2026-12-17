@@ -1,0 +1,74 @@
+@layer reset, base, components;
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+
+  /* Warm Gallery Palette (Light & Dark) */
+  --bg-canvas: light-dark(#f8f6f1, #100f0d);
+  --bg-surface: light-dark(#efeae1, #181614);
+  --bg-elevated: light-dark(#ffffff, #1d1b18);
+  --bg-card: light-dark(#f3efe7, #1b1916);
+  --bg-glass: light-dark(rgba(248, 246, 241, 0.9), rgba(16, 15, 13, 0.88));
+  --bg-inverse: light-dark(#171614, #f4efe6);
+
+  --ink-primary: light-dark(#171614, #f4efe6);
+  --ink-secondary: light-dark(#5b564e, #b0a99e);
+  --ink-muted: light-dark(#8b8479, #7c756b);
+  --ink-inverse: light-dark(#f8f6f1, #141311);
+
+  --accent: light-dark(#9a6b42, #cba174);
+  --accent-hover: light-dark(#78502e, #dbb58b);
+  --accent-soft: light-dark(rgba(154, 107, 66, 0.12), rgba(203, 161, 116, 0.16));
+
+  --status-success: light-dark(#246b48, #63bd8f);
+  --status-warn: light-dark(#9b6315, #e2a74f);
+  --status-danger: light-dark(#a62c2c, #ec7373);
+
+  --border-subtle: light-dark(rgba(23, 22, 20, 0.1), rgba(244, 239, 230, 0.11));
+  --border-strong: light-dark(rgba(23, 22, 20, 0.22), rgba(244, 239, 230, 0.24));
+
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  --shadow-lg: light-dark(
+    0 24px 64px rgba(23, 22, 20, 0.13),
+    0 24px 64px rgba(0, 0, 0, 0.6)
+  );
+
+  --container-max: 1360px;
+  --header-height: 82px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root .theme-icon-sun {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name='color-scheme'][content='light'])) .theme-icon-moon {
+    display: none;
+  }
+  :root:not(:has(> head > meta[name='color-scheme'][content='light'])) .theme-icon-sun {
+    display: block;
+  }
+}
+
+:root:has(> head > meta[name='color-scheme'][content='dark']) .theme-icon-moon {
+  display: none;
+}
+:root:has(> head > meta[name='color-scheme'][content='dark']) .theme-icon-sun {
+  display: block;
+}

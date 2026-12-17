@@ -1,14 +1,32 @@
-/**
- * J&W PRODUCT CATALOG
- * ===================
- * How to replace test images with your own photos later:
- * 1. Put your new photos inside the `images/` folder.
- * 2. Either give them the exact same filenames listed below (e.g. `jw-jacket-1.jpg`),
- *    OR update the `image:` path for each product below.
- * 3. You can also edit `name`, `price`, `subtitle`, `description`, `variants`, and `highlights`.
- */
+import type { HeroContent, Pairing, Product } from '../types';
 
-window.JW_PRODUCTS = [
+export const DEFAULT_HERO: HeroContent = {
+  eyebrow: 'Release 01 · Outerwear & Horology',
+  titleLine1: 'Architectural Jackets.',
+  titleLine2: 'Precision Time.',
+  subtitle:
+    'Minimalist outerwear cut from full-grain Italian hides and virgin wool, paired with sapphire-crystal mechanical watches built for daily clarity.',
+  image: 'images/jw-hero-banner.jpg',
+  imageAlt: 'Model wearing a tailored J&W charcoal leather jacket and brushed steel chronograph watch',
+  primaryCtaLabel: 'Shop Jackets',
+  primaryCtaCategory: 'jackets',
+  secondaryCtaLabel: 'Explore Watches',
+  secondaryCtaCategory: 'watches',
+};
+
+export const PRESET_IMAGES: ReadonlyArray<{ path: string; label: string }> = [
+  { path: 'images/jw-jacket-1.jpg', label: 'Noir Moto' },
+  { path: 'images/jw-jacket-2.jpg', label: 'Camel Coat' },
+  { path: 'images/jw-jacket-3.jpg', label: 'Field Olive' },
+  { path: 'images/jw-jacket-4.jpg', label: 'Suede Bomber' },
+  { path: 'images/jw-watch-1.jpg', label: 'Chrono Steel' },
+  { path: 'images/jw-watch-2.jpg', label: 'Aurelia Dress' },
+  { path: 'images/jw-watch-3.jpg', label: 'Meridian GMT' },
+  { path: 'images/jw-watch-4.jpg', label: 'Eclipse Auto' },
+  { path: 'images/jw-Gunderao.jpg', label: 'Gunderao' },
+];
+
+export const STARTER_PRODUCTS: Product[] = [
   {
     id: 'jacket-moto-black',
     category: 'jackets',
@@ -17,7 +35,10 @@ window.JW_PRODUCTS = [
     name: 'Noir Atelier Moto Jacket',
     subtitle: 'Full-Grain Calfskin · Brushed Hardware',
     price: 420,
+    stockStatus: 'in_stock',
+    stockCount: 14,
     image: 'images/jw-jacket-1.jpg',
+    images: ['images/jw-jacket-1.jpg'],
     variants: ['S', 'M', 'L', 'XL'],
     variantLabel: 'Select Size',
     description:
@@ -28,6 +49,7 @@ window.JW_PRODUCTS = [
       '2 interior pockets + 3 exterior zip pockets',
       'Complimentary garment bag included',
     ],
+    sortOrder: 1,
   },
   {
     id: 'watch-chrono-steel',
@@ -37,7 +59,10 @@ window.JW_PRODUCTS = [
     name: 'Chrono-01 Steel Black',
     subtitle: '40mm · Sapphire Crystal · Automatic',
     price: 540,
+    stockStatus: 'in_stock',
+    stockCount: 10,
     image: 'images/jw-watch-1.jpg',
+    images: ['images/jw-watch-1.jpg'],
     variants: ['40mm · Steel', '42mm · Steel'],
     variantLabel: 'Select Case Size',
     description:
@@ -48,6 +73,7 @@ window.JW_PRODUCTS = [
       '100m / 10 ATM water resistance',
       '2-year J&W mechanical warranty',
     ],
+    sortOrder: 2,
   },
   {
     id: 'jacket-overcoat-camel',
@@ -57,7 +83,10 @@ window.JW_PRODUCTS = [
     name: 'Savile Camel Wool Overcoat',
     subtitle: 'Virgin Wool & Cashmere · Tailored Fit',
     price: 385,
+    stockStatus: 'in_stock',
+    stockCount: 12,
     image: 'images/jw-jacket-2.jpg',
+    images: ['images/jw-jacket-2.jpg'],
     variants: ['S', 'M', 'L', 'XL'],
     variantLabel: 'Select Size',
     description:
@@ -68,6 +97,7 @@ window.JW_PRODUCTS = [
       'Structured shoulder with clean drape',
       'Breathable Bemberg satin half-lining',
     ],
+    sortOrder: 3,
   },
   {
     id: 'watch-dress-rose',
@@ -77,7 +107,10 @@ window.JW_PRODUCTS = [
     name: 'Aurelia Sunburst Dress Watch',
     subtitle: '38mm · Warm Bronze · Cognac Leather',
     price: 460,
+    stockStatus: 'low_stock',
+    stockCount: 3,
     image: 'images/jw-watch-2.jpg',
+    images: ['images/jw-watch-2.jpg'],
     variants: ['Cognac Strap', 'Espresso Strap'],
     variantLabel: 'Select Strap',
     description:
@@ -88,6 +121,7 @@ window.JW_PRODUCTS = [
       'Quick-release Italian leather strap',
       'Scratch-resistant sapphire crystal',
     ],
+    sortOrder: 4,
   },
   {
     id: 'jacket-field-olive',
@@ -97,7 +131,10 @@ window.JW_PRODUCTS = [
     name: 'Highland Waxed Field Jacket',
     subtitle: 'Water-Resistant Waxed Cotton · 4-Pocket',
     price: 295,
+    stockStatus: 'in_stock',
+    stockCount: 18,
     image: 'images/jw-jacket-3.jpg',
+    images: ['images/jw-jacket-3.jpg'],
     variants: ['S', 'M', 'L', 'XL'],
     variantLabel: 'Select Size',
     description:
@@ -108,6 +145,7 @@ window.JW_PRODUCTS = [
       'Soft brushed cotton flannel lining',
       'Internal security pocket',
     ],
+    sortOrder: 5,
   },
   {
     id: 'watch-field-gmt',
@@ -117,7 +155,10 @@ window.JW_PRODUCTS = [
     name: 'Meridian Field GMT',
     subtitle: '40mm · Brushed Titanium · Olive Dial',
     price: 495,
+    stockStatus: 'in_stock',
+    stockCount: 9,
     image: 'images/jw-watch-3.jpg',
+    images: ['images/jw-watch-3.jpg'],
     variants: ['Espresso Leather', 'Olive Canvas'],
     variantLabel: 'Select Strap',
     description:
@@ -128,6 +169,7 @@ window.JW_PRODUCTS = [
       'Screw-down crown · 150m water resistance',
       'Independent GMT dual-time hand',
     ],
+    sortOrder: 6,
   },
   {
     id: 'jacket-bomber-espresso',
@@ -137,7 +179,10 @@ window.JW_PRODUCTS = [
     name: 'Verona Espresso Suede Bomber',
     subtitle: 'Velvet Goat Suede · Ribbed Knit Trim',
     price: 360,
+    stockStatus: 'in_stock',
+    stockCount: 11,
     image: 'images/jw-jacket-4.jpg',
+    images: ['images/jw-jacket-4.jpg'],
     variants: ['S', 'M', 'L', 'XL'],
     variantLabel: 'Select Size',
     description:
@@ -148,6 +193,7 @@ window.JW_PRODUCTS = [
       'Two-way antique brass front zipper',
       'Satin-smooth interior lining',
     ],
+    sortOrder: 7,
   },
   {
     id: 'watch-skeleton-gunmetal',
@@ -157,7 +203,10 @@ window.JW_PRODUCTS = [
     name: 'Eclipse Gunmetal Automatic',
     subtitle: '41mm · Smoked Dial · 48h Power Reserve',
     price: 590,
+    stockStatus: 'in_stock',
+    stockCount: 7,
     image: 'images/jw-watch-4.jpg',
+    images: ['images/jw-watch-4.jpg'],
     variants: ['Black Calfskin', 'Gunmetal Link'],
     variantLabel: 'Select Strap',
     description:
@@ -168,10 +217,11 @@ window.JW_PRODUCTS = [
       '48-hour power reserve',
       'Matte gunmetal PVD steel finish',
     ],
+    sortOrder: 8,
   },
 ];
 
-window.JW_PAIRINGS = [
+export const PAIRINGS: Pairing[] = [
   {
     id: 'pairing-midnight',
     tag: 'Urban Duo',

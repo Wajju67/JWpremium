@@ -1,0 +1,273 @@
+import React, { useEffect, useState } from 'react';
+import { useStore } from '../context/StoreContext';
+import { createOrder, formatFirebaseError, isConfigured } from '../lib/firebase';
+import { formatINR } from '../lib/format';
+import type { OrderItem } from '../types';
+import { NativeDialog } from './NativeDialog';
+
+export const CheckoutDialog: React.FC = () => {
+  const {
+    products,
+    cart,
+    user,
+    checkoutOpen,
+    setCheckoutOpen,
+    clearCartLocalOnly,
+    navigate,
+    showToast,
+  } = useStore();
+
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [street, setStreet] = useState('');
+  const [city, setCity] = useState('');
+  const [stateName, setStateName] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (checkoutOpen) {
+      setFullName((prev) => prev || user?.displayName || '');
+      setErrorMsg('');
+      setConfirmedOrderId(null);
+    }
+  }, [checkoutOpen, user]);
+
+  const orderItems: OrderItem[] = [];
+  let subtotal = 0;
+  for (const entry of cart) {
+    const product = products.find((p) => p.id === entry.id);
+    if (!product) continue;
+    const qty = Math.max(1, Math.floor(entry.qty));
+    subtotal += product.price * qty;
+    orderItems.push({
+      id: product.id,
+      name: product.name,
+      variant: entry.variant,
+      qty,
+      unitPrice: product.price,
+    });
+  }
+
+  const configured = isConfigured();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !configured) {
+      clearCartLocalOnly();
+      setCheckoutOpen(false);
+      showToast('Preview order confirmed!');
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const orderId = await createOrder(user, {
+        shippingAddress: {
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          street: street.trim(),
+          city: city.trim(),
+          state: stateName.trim(),
+          postalCode: postalCode.trim(),
+        },
+        items: orderItems,
+        subtotal,
+      });
+      clearCartLocalOnly();
+      setConfirmedOrderId(orderId);
+    } catch (err) {
+      setErrorMsg(formatFirebaseError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <NativeDialog
+      open={checkoutOpen}
+      onClose={() => setCheckoutOpen(false)}
+      title="Checkout"
+      titleId="checkout-dialog-title"
+      variant="modal-narrow"
+    >
+      {confirmedOrderId ? (
+        <div className="empty-state">
+          <h2 className="qv-title" style={{ marginTop: 0 }}>
+            Order Placed
+          </h2>
+          <p style={{ marginBottom: '20px' }}>
+            Thank you, {fullName}! Order{' '}
+            <strong>#{confirmedOrderId.slice(0, 8).toUpperCase()}</strong> has been saved to your
+            J&amp;W account.
+          </p>
+          <div className="cta-row" style={{ justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setCheckoutOpen(false);
+                navigate('account');
+              }}
+            >
+              View Order History
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setCheckoutOpen(false)}
+            >
+              Continue Shopping
+            </button>
+          </div>
+        </div>
+      ) : configured && !user ? (
+        <div className="empty-state">
+          <div className="shipping-meter" style={{ textAlign: 'left' }}>
+            <div className="summary-row" style={{ marginBottom: 0 }}>
+              <span>{orderItems.reduce((s, i) => s + i.qty, 0)} item(s) in bag</span>
+              <span>{formatINR(subtotal)}</span>
+            </div>
+          </div>
+          <p style={{ marginBottom: '20px' }}>
+            Sign in or create a free J&amp;W account to save your shipping address and track your
+            orders. Your bag remains saved.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary btn-full"
+            onClick={() => {
+              setCheckoutOpen(false);
+              navigate('account');
+            }}
+          >
+            Sign In / Create Account
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="shipping-meter">
+            <div className="summary-row" style={{ marginBottom: 0 }}>
+              <span>{orderItems.reduce((s, i) => s + i.qty, 0)} item(s)</span>
+              <span>Total: {formatINR(subtotal)}</span>
+            </div>
+          </div>
+
+          <form className="form-grid" onSubmit={handleSubmit}>
+            <div className="field-group">
+              <label htmlFor="co-fullname" className="field-label">
+                Full Name
+              </label>
+              <input
+                id="co-fullname"
+                className="field-input"
+                type="text"
+                autoComplete="name"
+                maxLength={120}
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="form-row-2">
+              <div className="field-group">
+                <label htmlFor="co-phone" className="field-label">
+                  Phone Number
+                </label>
+                <input
+                  id="co-phone"
+                  className="field-input"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={30}
+                  placeholder="+91 98765 43210"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="co-postal" className="field-label">
+                  PIN / Postal Code
+                </label>
+                <input
+                  id="co-postal"
+                  className="field-input"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  maxLength={20}
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="co-street" className="field-label">
+                Street Address
+              </label>
+              <input
+                id="co-street"
+                className="field-input"
+                type="text"
+                autoComplete="street-address"
+                maxLength={250}
+                value={street}
+                onChange={(e) => setStreet(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="form-row-2">
+              <div className="field-group">
+                <label htmlFor="co-city" className="field-label">
+                  City
+                </label>
+                <input
+                  id="co-city"
+                  className="field-input"
+                  type="text"
+                  autoComplete="address-level2"
+                  maxLength={100}
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="co-state" className="field-label">
+                  State
+                </label>
+                <input
+                  id="co-state"
+                  className="field-input"
+                  type="text"
+                  autoComplete="address-level1"
+                  maxLength={100}
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <p className={`status-text ${errorMsg ? 'is-error' : ''}`} role="status" aria-live="polite">
+              {errorMsg}
+            </p>
+
+            <button type="submit" className="btn btn-primary btn-full" disabled={submitting}>
+              {submitting ? 'Placing order...' : `Place Order — ${formatINR(subtotal)}`}
+            </button>
+          </form>
+        </>
+      )}
+    </NativeDialog>
+  );
+};

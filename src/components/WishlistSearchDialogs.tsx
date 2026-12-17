@@ -1,0 +1,143 @@
+import React, { useState } from 'react';
+import { useStore } from '../context/StoreContext';
+import { formatINR } from '../lib/format';
+import { NativeDialog } from './NativeDialog';
+
+export const WishlistDialog: React.FC = () => {
+  const {
+    products,
+    wishlist,
+    wishlistOpen,
+    setWishlistOpen,
+    addToCart,
+    setCartOpen,
+    toggleWishlist,
+  } = useStore();
+
+  const savedProducts = wishlist
+    .map((id) => products.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  return (
+    <NativeDialog
+      open={wishlistOpen}
+      onClose={() => setWishlistOpen(false)}
+      title="Saved Wishlist"
+      titleId="wishlist-dialog-title"
+      variant="modal-narrow"
+    >
+      {savedProducts.length === 0 ? (
+        <div className="empty-state">
+          <p>No saved items yet. Tap the heart icon on any jacket or watch to save it here.</p>
+        </div>
+      ) : (
+        <div className="cart-list">
+          {savedProducts.map((product) => (
+            <div key={product.id} className="cart-item">
+              <img src={product.image} alt={product.name} width={70} height={92} />
+              <div>
+                <div className="cart-item-top">
+                  <span>{product.name}</span>
+                  <span>{formatINR(product.price)}</span>
+                </div>
+                <p className="cart-item-variant">{product.subtitle}</p>
+                <div className="cart-item-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      addToCart(product.id);
+                      setWishlistOpen(false);
+                      setCartOpen(true);
+                    }}
+                  >
+                    Move to Bag
+                  </button>
+                  <button
+                    type="button"
+                    className="link-muted"
+                    onClick={() => toggleWishlist(product.id)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </NativeDialog>
+  );
+};
+
+export const SearchDialog: React.FC = () => {
+  const { products, searchOpen, setSearchOpen, openQuickView } = useStore();
+  const [query, setQuery] = useState('');
+
+  const term = query.trim().toLowerCase();
+  const matches = term
+    ? products.filter(
+        (p) =>
+          p.name.toLowerCase().includes(term) ||
+          p.categoryLabel.toLowerCase().includes(term) ||
+          p.subtitle.toLowerCase().includes(term) ||
+          p.description.toLowerCase().includes(term)
+      )
+    : products.slice(0, 4);
+
+  return (
+    <NativeDialog
+      open={searchOpen}
+      onClose={() => setSearchOpen(false)}
+      title="Search J&W"
+      titleId="search-dialog-title"
+      variant="modal-narrow"
+    >
+      <search>
+        <div className="field-group">
+          <label htmlFor="global-search-input" className="visually-hidden">
+            Search jackets and watches
+          </label>
+          <input
+            id="global-search-input"
+            type="search"
+            className="field-input"
+            placeholder="Search leather jacket, chronograph, titanium..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoFocus
+          />
+        </div>
+      </search>
+
+      {matches.length === 0 ? (
+        <div className="empty-state">
+          <p>No jackets or watches matched &ldquo;{query}&rdquo;.</p>
+        </div>
+      ) : (
+        <div className="search-results">
+          {matches.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="search-hit"
+              onClick={() => {
+                setSearchOpen(false);
+                openQuickView(p.id);
+              }}
+            >
+              <img src={p.image} alt={p.name} width={52} height={68} />
+              <div>
+                <strong style={{ display: 'block' }}>{p.name}</strong>
+                <span className="product-sub">
+                  {p.categoryLabel} · {p.subtitle}
+                </span>
+              </div>
+              <strong style={{ fontFamily: 'var(--font-mono)' }}>{formatINR(p.price)}</strong>
+            </button>
+          ))}
+        </div>
+      )}
+    </NativeDialog>
+  );
+};
