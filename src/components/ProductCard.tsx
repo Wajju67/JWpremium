@@ -23,13 +23,20 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
       onMouseLeave={() => setHovered(false)}
     >
       <div className="product-media">
-        <img
-          src={displayImage}
-          alt={product.name}
-          width={600}
-          height={800}
-          loading="lazy"
-        />
+        <button
+          type="button"
+          className="product-image-trigger"
+          aria-label={`View details for ${product.name}`}
+          onClick={() => openQuickView(product.id)}
+        >
+          <img
+            src={displayImage}
+            alt={product.name}
+            width={600}
+            height={800}
+            loading="lazy"
+          />
+        </button>
 
         {isOut ? (
           <span className="product-badge product-badge--out">Sold Out</span>
