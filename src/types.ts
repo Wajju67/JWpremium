@@ -78,7 +78,8 @@ export interface OrderRecord {
   createdMillis: number;
 }
 
-export interface HeroContent {
+export interface HeroSlide {
+  id: string;
   eyebrow: string;
   titleLine1: string;
   titleLine2: string;
@@ -89,6 +90,11 @@ export interface HeroContent {
   primaryCtaCategory: HeroCategory;
   secondaryCtaLabel: string;
   secondaryCtaCategory: HeroCategory;
+}
+
+export interface HeroContent extends Omit<HeroSlide, 'id'> {
+  banners?: HeroSlide[];
+  autoRotateSeconds?: number;
 }
 
 export interface AnnouncementContent {

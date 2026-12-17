@@ -38,6 +38,7 @@ import type {
   CartItem,
   HeroCategory,
   HeroContent,
+  HeroSlide,
   OrderItem,
   OrderRecord,
   OrderStatus,
@@ -789,6 +790,48 @@ function sanitizeHeroCategory(cat: unknown): HeroCategory {
   return cat === 'all' || cat === 'jackets' || cat === 'watches' ? cat : 'jackets';
 }
 
+function sanitizeHeroSlide(raw: Partial<HeroSlide>, index: number): HeroSlide {
+  return {
+    id: clampString(raw.id || `hero-${index + 1}`, 60),
+    eyebrow: clampString(raw.eyebrow || '', 80),
+    titleLine1: clampString(raw.titleLine1 || 'Architectural Jackets.', 100),
+    titleLine2: clampString(raw.titleLine2 || '', 100),
+    subtitle: clampString(raw.subtitle || '', 400),
+    image: sanitizeImageSource(raw.image, 260000, 'images/jw-hero-banner.jpg'),
+    imageAlt: clampString(raw.imageAlt || '', 250),
+    primaryCtaLabel: clampString(raw.primaryCtaLabel || 'Shop Jackets', 50),
+    primaryCtaCategory: sanitizeHeroCategory(raw.primaryCtaCategory),
+    secondaryCtaLabel: clampString(raw.secondaryCtaLabel || '', 50),
+    secondaryCtaCategory: sanitizeHeroCategory(raw.secondaryCtaCategory || 'watches'),
+  };
+}
+
+function normalizeHeroContent(raw: Partial<HeroContent>): HeroContent {
+  const slidesInput =
+    Array.isArray(raw.banners) && raw.banners.length > 0 ? raw.banners.slice(0, 8) : [raw];
+  const banners = slidesInput.map((slide, idx) => sanitizeHeroSlide(slide, idx));
+  const primary = banners[0];
+  const rawSeconds = Number(raw.autoRotateSeconds);
+  const autoRotateSeconds = Number.isFinite(rawSeconds)
+    ? Math.min(30, Math.max(0, Math.round(rawSeconds)))
+    : 6;
+
+  return {
+    eyebrow: primary.eyebrow,
+    titleLine1: primary.titleLine1,
+    titleLine2: primary.titleLine2,
+    subtitle: primary.subtitle,
+    image: primary.image,
+    imageAlt: primary.imageAlt,
+    primaryCtaLabel: primary.primaryCtaLabel,
+    primaryCtaCategory: primary.primaryCtaCategory,
+    secondaryCtaLabel: primary.secondaryCtaLabel,
+    secondaryCtaCategory: primary.secondaryCtaCategory,
+    autoRotateSeconds,
+    banners,
+  };
+}
+
 export function subscribeHeroContent(
   onData: (hero: HeroContent | null) => void,
   onError?: (err: unknown) => void
@@ -797,7 +840,7 @@ export function subscribeHeroContent(
   return onSnapshot(
     doc(firestore, 'siteContent', 'hero'),
     (snap) => {
-      onData(snap.exists() ? (snap.data() as HeroContent) : null);
+      onData(snap.exists() ? normalizeHeroContent(snap.data() as Partial<HeroContent>) : null);
     },
     (err) => {
       if (onError) onError(err);
@@ -807,18 +850,12 @@ export function subscribeHeroContent(
 
 export async function saveHeroContent(heroInput: HeroContent): Promise<HeroContent> {
   const { db: firestore } = requireReady();
-  const payload: HeroContent = {
-    eyebrow: clampString(heroInput.eyebrow || '', 80),
-    titleLine1: clampString(heroInput.titleLine1 || 'Architectural Jackets.', 100),
-    titleLine2: clampString(heroInput.titleLine2 || '', 100),
-    subtitle: clampString(heroInput.subtitle || '', 400),
-    image: sanitizeImageSource(heroInput.image, 260000, 'images/jw-hero-banner.jpg'),
-    imageAlt: clampString(heroInput.imageAlt || '', 250),
-    primaryCtaLabel: clampString(heroInput.primaryCtaLabel || 'Shop Jackets', 50),
-    primaryCtaCategory: sanitizeHeroCategory(heroInput.primaryCtaCategory),
-    secondaryCtaLabel: clampString(heroInput.secondaryCtaLabel || '', 50),
-    secondaryCtaCategory: sanitizeHeroCategory(heroInput.secondaryCtaCategory || 'watches'),
-  };
+  const payload = normalizeHeroContent(heroInput);
+  if (JSON.stringify(payload).length > 900000) {
+    throw new Error(
+      'Combined hero banner data exceeds Firestore size limits. Use image URLs/presets or fewer large uploaded photos.'
+    );
+  }
   await setDoc(doc(firestore, 'siteContent', 'hero'), {
     ...payload,
     updatedAt: serverTimestamp(),

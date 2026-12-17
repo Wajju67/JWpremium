@@ -1,4 +1,4 @@
-import type { AnnouncementContent, HeroContent, Pairing, Product } from '../types';
+import type { AnnouncementContent, HeroContent, HeroSlide, Pairing, Product } from '../types';
 
 export const DEFAULT_ANNOUNCEMENT: AnnouncementContent = {
   text: 'Complimentary express shipping on orders over ₹250 · Jackets & Horology',
@@ -6,21 +6,56 @@ export const DEFAULT_ANNOUNCEMENT: AnnouncementContent = {
   textColor: '',
 };
 
+export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
+  {
+    id: 'hero-1',
+    eyebrow: 'Release 01 · Outerwear & Horology',
+    titleLine1: 'Architectural Jackets.',
+    titleLine2: 'Precision Time.',
+    subtitle:
+      'Minimalist outerwear cut from full-grain Italian hides and virgin wool, paired with sapphire-crystal mechanical watches built for daily clarity.',
+    image: 'images/jw-hero-banner.jpg',
+    imageAlt: 'Model wearing a tailored J&W charcoal leather jacket and brushed steel chronograph watch',
+    primaryCtaLabel: 'Shop Jackets',
+    primaryCtaCategory: 'jackets',
+    secondaryCtaLabel: 'Explore Watches',
+    secondaryCtaCategory: 'watches',
+  },
+  {
+    id: 'hero-2',
+    eyebrow: 'Release 02 · Heritage Tailoring',
+    titleLine1: 'Cashmere Wool.',
+    titleLine2: 'Rose-Bronze Craft.',
+    subtitle:
+      'Double-faced camel overcoats tailored for crisp mornings, paired with sapphire-crystal mechanical chronographs.',
+    image: 'images/jw-hero-banner-2.jpg',
+    imageAlt:
+      'Tailored camel virgin wool overcoat draped beside a rose-bronze mechanical chronograph watch on limestone',
+    primaryCtaLabel: 'Explore Watches',
+    primaryCtaCategory: 'watches',
+    secondaryCtaLabel: 'Shop Jackets',
+    secondaryCtaCategory: 'jackets',
+  },
+];
+
 export const DEFAULT_HERO: HeroContent = {
-  eyebrow: 'Release 01 · Outerwear & Horology',
-  titleLine1: 'Architectural Jackets.',
-  titleLine2: 'Precision Time.',
-  subtitle:
-    'Minimalist outerwear cut from full-grain Italian hides and virgin wool, paired with sapphire-crystal mechanical watches built for daily clarity.',
-  image: 'images/jw-hero-banner.jpg',
-  imageAlt: 'Model wearing a tailored J&W charcoal leather jacket and brushed steel chronograph watch',
-  primaryCtaLabel: 'Shop Jackets',
-  primaryCtaCategory: 'jackets',
-  secondaryCtaLabel: 'Explore Watches',
-  secondaryCtaCategory: 'watches',
+  eyebrow: DEFAULT_HERO_SLIDES[0].eyebrow,
+  titleLine1: DEFAULT_HERO_SLIDES[0].titleLine1,
+  titleLine2: DEFAULT_HERO_SLIDES[0].titleLine2,
+  subtitle: DEFAULT_HERO_SLIDES[0].subtitle,
+  image: DEFAULT_HERO_SLIDES[0].image,
+  imageAlt: DEFAULT_HERO_SLIDES[0].imageAlt,
+  primaryCtaLabel: DEFAULT_HERO_SLIDES[0].primaryCtaLabel,
+  primaryCtaCategory: DEFAULT_HERO_SLIDES[0].primaryCtaCategory,
+  secondaryCtaLabel: DEFAULT_HERO_SLIDES[0].secondaryCtaLabel,
+  secondaryCtaCategory: DEFAULT_HERO_SLIDES[0].secondaryCtaCategory,
+  autoRotateSeconds: 6,
+  banners: DEFAULT_HERO_SLIDES,
 };
 
 export const PRESET_IMAGES: ReadonlyArray<{ path: string; label: string }> = [
+  { path: 'images/jw-hero-banner.jpg', label: 'Hero Noir' },
+  { path: 'images/jw-hero-banner-2.jpg', label: 'Hero Camel' },
   { path: 'images/jw-jacket-1.jpg', label: 'Noir Moto' },
   { path: 'images/jw-jacket-2.jpg', label: 'Camel Coat' },
   { path: 'images/jw-jacket-3.jpg', label: 'Field Olive' },

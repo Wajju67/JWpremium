@@ -84,6 +84,8 @@ rules_version = '2';
 //     - primaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
 //     - secondaryCtaLabel: string (required, 0..50 chars)
 //     - secondaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
+//     - banners: list (optional, 1..8 hero banner slide map objects)
+//     - autoRotateSeconds: int (optional, 0..30)
 //     - updatedAt: timestamp (required)
 //
 //   Document ID: announcement (storefront top announcement bar)
@@ -356,7 +358,7 @@ service cloud.firestore {
 
     // Validate storefront hero section content schema, types, and bounds
     function isValidHeroContent(data) {
-      let allowedFields = [
+      let requiredFields = [
         'eyebrow',
         'titleLine1',
         'titleLine2',
@@ -369,8 +371,23 @@ service cloud.firestore {
         'secondaryCtaCategory',
         'updatedAt'
       ];
+      let allowedFields = [
+        'eyebrow',
+        'titleLine1',
+        'titleLine2',
+        'subtitle',
+        'image',
+        'imageAlt',
+        'primaryCtaLabel',
+        'primaryCtaCategory',
+        'secondaryCtaLabel',
+        'secondaryCtaCategory',
+        'banners',
+        'autoRotateSeconds',
+        'updatedAt'
+      ];
       return hasOnlyAllowedFields(data, allowedFields) &&
-             hasRequiredFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
              isValidString(data.eyebrow, 0, 80) &&
              isValidString(data.titleLine1, 1, 100) &&
              isValidString(data.titleLine2, 0, 100) &&
@@ -383,6 +400,12 @@ service cloud.firestore {
              isValidString(data.secondaryCtaLabel, 0, 50) &&
              data.secondaryCtaCategory is string &&
              data.secondaryCtaCategory in ['all', 'jackets', 'watches'] &&
+             (!('banners' in data) ||
+              (isValidList(data.banners, 1, 8) && data.banners[0] is map)) &&
+             (!('autoRotateSeconds' in data) ||
+              (data.autoRotateSeconds is int &&
+               data.autoRotateSeconds >= 0 &&
+               data.autoRotateSeconds <= 30)) &&
              data.updatedAt is timestamp;
     }
 
