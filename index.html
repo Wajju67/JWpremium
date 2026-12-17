@@ -10,22 +10,24 @@
         if (s === 'light' || s === 'dark') document.querySelector('meta[name="color-scheme"]').content = s;
       } catch {}
     </script>
-    <title>J&amp;W — Tailored Jackets &amp; Precision Watches</title>
+    <title>J&amp;W — Outerwear &amp; Horology</title>
     <meta
       name="description"
-      content="J&amp;W crafts modern outerwear jackets and precision mechanical watches built for everyday distinction."
+      content="J&amp;W builds minimalist outerwear jackets and precision mechanical watches engineered for everyday wear."
     >
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     >
     <link rel="stylesheet" href="css/jw-style.css">
   </head>
   <body>
+    <a href="#top" class="skip-link visually-hidden">Skip to content</a>
+
     <div class="announcement-bar">
-      Complimentary express shipping on orders over <span>₹250</span> · New Jackets &amp; Timepieces
+      Express Dispatch Worldwide · Free Shipping Over <span>₹250</span> · Release 01
     </div>
 
     <header class="site-header">
@@ -45,17 +47,17 @@
 
         <nav class="desktop-nav" aria-label="Primary navigation">
           <ul class="nav-links">
-            <li><button type="button" data-jump-category="all">Shop All</button></li>
+            <li><button type="button" data-jump-category="all">Catalog</button></li>
             <li><button type="button" data-jump-category="jackets">Jackets</button></li>
             <li><button type="button" data-jump-category="watches">Watches</button></li>
-            <li><a href="#pairings">Pairings</a></li>
-            <li><a href="#about">Our Craft</a></li>
+            <li><a href="#pairings">Sets</a></li>
+            <li><a href="#about">Craft</a></li>
           </ul>
         </nav>
 
         <a href="#top" class="brand-logo" aria-label="J and W home">
           <span class="brand-wordmark">J<span class="amp">&amp;</span>W</span>
-          <span class="brand-tagline">Jackets &amp; Watches</span>
+          <span class="brand-tagline">Outerwear &amp; Time</span>
         </a>
 
         <div class="header-actions">
@@ -78,6 +80,7 @@
             </svg>
             <span id="account-nav-label" class="btn-label">Sign in</span>
           </a>
+
           <button
             type="button"
             class="icon-btn"
@@ -121,41 +124,61 @@
       </div>
     </header>
 
-    <main id="top">
-      <!-- Hero Section -->
-      <section class="hero" aria-label="Featured collection">
-        <div class="hero-media">
-          <img
-            id="hero-image"
-            src="images/jw-hero-banner.jpg"
-            alt="Model wearing a tailored J&W charcoal leather jacket and brushed steel chronograph watch"
-            width="1600"
-            height="900"
-            fetchpriority="high"
-          >
-        </div>
-        <div class="container hero-content">
-          <span id="hero-eyebrow" class="eyebrow">Autumn / Winter Edition</span>
-          <h1 id="hero-title" class="hero-title">
-            <span id="hero-title-line1">Tailored Outerwear.</span><br id="hero-title-br">
-            <em id="hero-title-line2">Precision Time.</em>
-          </h1>
-          <p id="hero-subtitle" class="hero-subtitle">
-            Architectural jackets crafted from full-grain leather and virgin wool, paired with
-            sapphire-crystal watches built to keep pace with every hour.
-          </p>
-          <div class="hero-cta-row">
-            <button id="hero-cta-primary" type="button" class="btn btn-light" data-jump-category="jackets">
-              Shop Jackets
-            </button>
-            <button id="hero-cta-secondary" type="button" class="btn btn-ghost-light" data-jump-category="watches">
-              Explore Watches
-            </button>
+    <main id="top" tabindex="-1">
+      <!-- Split Architectural Hero -->
+      <section class="hero-swiss" aria-label="Featured collection">
+        <div class="hero-swiss-grid">
+          <div class="hero-swiss-copy">
+            <div class="hero-swiss-top">
+              <span id="hero-eyebrow" class="eyebrow">00 // Release 01 — Outerwear &amp; Horology</span>
+              <h1 id="hero-title" class="hero-title">
+                <span id="hero-title-line1">Architectural Jackets.</span><br id="hero-title-br">
+                <em id="hero-title-line2">Precision Time.</em>
+              </h1>
+              <p id="hero-subtitle" class="hero-subtitle">
+                Minimalist full-grain outerwear and sapphire-crystal mechanical watches, engineered
+                in limited batches for clean everyday utility.
+              </p>
+              <div class="hero-cta-row">
+                <button id="hero-cta-primary" type="button" class="btn btn-primary" data-jump-category="jackets">
+                  Shop Jackets
+                </button>
+                <button id="hero-cta-secondary" type="button" class="btn btn-outline" data-jump-category="watches">
+                  Explore Watches
+                </button>
+              </div>
+            </div>
+
+            <div class="hero-swiss-meta">
+              <div class="hero-meta-cell">
+                <span>Outerwear</span>
+                <strong>Full-Grain &amp; Wool</strong>
+              </div>
+              <div class="hero-meta-cell">
+                <span>Timepieces</span>
+                <strong>316L Steel &amp; Sapphire</strong>
+              </div>
+              <div class="hero-meta-cell">
+                <span>Warranty</span>
+                <strong>24-Month Coverage</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-swiss-media">
+            <img
+              id="hero-image"
+              src="images/jw-hero-banner.jpg"
+              alt="Model wearing a tailored J&W charcoal leather jacket and brushed steel chronograph watch"
+              width="1600"
+              height="900"
+              fetchpriority="high"
+            >
           </div>
         </div>
       </section>
 
-      <!-- Value Proposition Strip -->
+      <!-- Minimal Spec Strip -->
       <section class="trust-strip" aria-label="Store guarantees">
         <div class="container trust-grid">
           <div class="trust-item">
@@ -167,7 +190,7 @@
             </svg>
             <div>
               <strong>Free Express Shipping</strong>
-              On all orders above ₹250
+              On orders over ₹250
             </div>
           </div>
           <div class="trust-item">
@@ -177,7 +200,7 @@
             </svg>
             <div>
               <strong>2-Year Watch Warranty</strong>
-              Movement &amp; sapphire protection
+              Movement &amp; sapphire glass
             </div>
           </div>
           <div class="trust-item">
@@ -186,7 +209,7 @@
             </svg>
             <div>
               <strong>Verified Materials</strong>
-              Full-grain hides &amp; 316L steel
+              Calfskin hides &amp; 316L steel
             </div>
           </div>
           <div class="trust-item">
@@ -196,56 +219,60 @@
             </svg>
             <div>
               <strong>30-Day Easy Returns</strong>
-              Complimentary size exchanges
+              Free size exchanges
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Dual Category Showcase -->
+      <!-- Category Split -->
       <section class="section-pad" aria-labelledby="categories-heading">
         <div class="container">
           <div class="section-header">
             <div>
-              <span class="section-kicker">Two Pillars</span>
+              <span class="section-kicker">01 // Disciplines</span>
               <h2 id="categories-heading" class="section-title">Shop by Category</h2>
             </div>
           </div>
 
           <div class="category-grid">
             <article class="category-card">
-              <img
-                src="images/jw-cat-jackets.jpg"
-                alt="J&W leather and wool outerwear jackets hanging against stone wall"
-                width="1200"
-                height="900"
-                loading="lazy"
-              >
+              <div class="category-card-media">
+                <img
+                  src="images/jw-cat-jackets.jpg"
+                  alt="J&W leather and wool outerwear jackets hanging against minimal wall"
+                  width="1200"
+                  height="900"
+                  loading="lazy"
+                >
+              </div>
               <div class="category-card-body">
                 <div>
                   <h3>Jackets</h3>
                   <p>Leather moto, wool overcoats, waxed field &amp; suede bombers</p>
                 </div>
-                <button type="button" class="btn btn-light btn-sm" data-jump-category="jackets">
+                <button type="button" class="btn btn-primary btn-sm" data-jump-category="jackets">
                   View Jackets
                 </button>
               </div>
             </article>
 
             <article class="category-card">
-              <img
-                src="images/jw-cat-watches.jpg"
-                alt="J&W stainless steel chronograph and rose-gold dress watch on travertine"
-                width="1200"
-                height="900"
-                loading="lazy"
-              >
+              <div class="category-card-media">
+                <img
+                  src="images/jw-cat-watches.jpg"
+                  alt="J&W stainless steel chronograph and dress watch on stone surface"
+                  width="1200"
+                  height="900"
+                  loading="lazy"
+                >
+              </div>
               <div class="category-card-body">
                 <div>
                   <h3>Watches</h3>
                   <p>Automatic chronographs, dress pieces &amp; titanium GMTs</p>
                 </div>
-                <button type="button" class="btn btn-light btn-sm" data-jump-category="watches">
+                <button type="button" class="btn btn-primary btn-sm" data-jump-category="watches">
                   View Watches
                 </button>
               </div>
@@ -259,11 +286,10 @@
         <div class="container">
           <div class="section-header">
             <div>
-              <span class="section-kicker">The Collection</span>
+              <span class="section-kicker">02 // Catalog</span>
               <h2 id="catalog-heading" class="section-title">Jackets &amp; Timepieces</h2>
               <p class="section-lead">
-                Explore every piece in our current release. Click any item for sizing, case
-                specifications, and material details.
+                Select any piece for sizing, case geometry, material breakdown, and real-time stock.
               </p>
             </div>
           </div>
@@ -282,7 +308,7 @@
             </div>
 
             <div class="sort-wrap">
-              <label for="sort-select">Sort by</label>
+              <label for="sort-select">Sort</label>
               <select id="sort-select" class="sort-select">
                 <option value="featured">Featured</option>
                 <option value="price-asc">Price: Low to High</option>
@@ -301,7 +327,7 @@
           <div class="craft-image">
             <img
               src="images/jw-editorial-craft.jpg"
-              alt="Leather tailoring shears and precision watchmaking movement components on a workbench"
+              alt="Tailoring shears and precision mechanical watchmaking components on a workbench"
               width="1200"
               height="900"
               loading="lazy"
@@ -309,34 +335,38 @@
           </div>
 
           <div>
-            <span class="section-kicker">The J&amp;W Standard</span>
-            <h2 id="craft-heading" class="section-title">Designed to Age With You</h2>
+            <span class="section-kicker">03 // Specification</span>
+            <h2 id="craft-heading" class="section-title">Built to Endure Daily Wear</h2>
             <p class="section-lead">
-              A great jacket molds to your shoulders over years of wear. A well-made watch keeps
-              marking the moments in between. J&amp;W brings both disciplines under one roof.
+              A structured jacket shapes to your frame over years. A regulated mechanical watch
+              tracks every hour between. J&amp;W unites both in one minimal studio.
             </p>
 
             <div class="craft-points">
               <div class="craft-point">
+                <span class="craft-point-num">01</span>
                 <h4>Full-Grain Outerwear</h4>
-                <p>Vegetable-tanned hides, cashmere-blend wools, and weatherproof waxed textiles.</p>
+                <p>Vegetable-tanned hides, virgin wool blends, and dry-waxed cotton.</p>
               </div>
               <div class="craft-point">
-                <h4>Sapphire &amp; Steel</h4>
-                <p>Scratch-proof sapphire glass, 316L steel, and regulated mechanical movements.</p>
+                <span class="craft-point-num">02</span>
+                <h4>Sapphire &amp; 316L Steel</h4>
+                <p>Anti-reflective sapphire crystal and surgical-grade stainless cases.</p>
               </div>
               <div class="craft-point">
-                <h4>Honest Small Batches</h4>
-                <p>Produced in limited seasonal runs with strict quality inspection on every piece.</p>
+                <span class="craft-point-num">03</span>
+                <h4>Small-Batch Runs</h4>
+                <p>Limited numbered releases inspected individually before dispatch.</p>
               </div>
               <div class="craft-point">
-                <h4>Direct Atelier Pricing</h4>
-                <p>Crafted without traditional retail markups so quality stays accessible.</p>
+                <span class="craft-point-num">04</span>
+                <h4>Direct Studio Model</h4>
+                <p>Transparent pricing without traditional multi-tier retail markups.</p>
               </div>
             </div>
 
             <button type="button" class="btn btn-primary" data-jump-category="all">
-              Browse Full Catalog
+              Explore Full Catalog
             </button>
           </div>
         </div>
@@ -347,10 +377,10 @@
         <div class="container">
           <div class="section-header">
             <div>
-              <span class="section-kicker">Styled Together</span>
-              <h2 id="pairings-heading" class="section-title">Signature J&amp;W Pairings</h2>
+              <span class="section-kicker">04 // Curated Sets</span>
+              <h2 id="pairings-heading" class="section-title">Signature Pairings</h2>
               <p class="section-lead">
-                Pair an iconic jacket with its matching timepiece and save on the complete look.
+                Matched jacket and timepiece combinations at a bundled studio price.
               </p>
             </div>
           </div>
@@ -364,9 +394,9 @@
         <div class="container">
           <div class="newsletter-box">
             <div>
-              <span class="eyebrow">Private Release List</span>
-              <h2 id="newsletter-heading">First access to new drops &amp; limited watch runs.</h2>
-              <p>Join J&amp;W insiders for early release dates, lookbooks, and 10% off your first order.</p>
+              <span class="eyebrow">05 // Private Release List</span>
+              <h2 id="newsletter-heading">Early access to new drops &amp; numbered watch runs.</h2>
+              <p>Join the J&amp;W dispatch list for release dates and private previews.</p>
             </div>
 
             <form id="newsletter-form" class="newsletter-form" novalidate>
@@ -376,7 +406,7 @@
                 type="email"
                 inputmode="email"
                 autocomplete="email"
-                placeholder="Enter your email address"
+                placeholder="you@example.com"
                 required
               >
               <button type="submit" class="btn btn-light">Subscribe</button>
@@ -393,11 +423,11 @@
           <div class="footer-brand">
             <a href="#top" class="brand-logo" style="align-items: flex-start;">
               <span class="brand-wordmark">J<span class="amp">&amp;</span>W</span>
-              <span class="brand-tagline">Jackets &amp; Watches</span>
+              <span class="brand-tagline">Outerwear &amp; Time</span>
             </a>
             <p>
-              Modern outerwear and precision timepieces crafted for daily wear. Ready for your own
-              product photography whenever you are.
+              Minimalist outerwear jackets and precision mechanical watches. Engineered for daily
+              longevity.
             </p>
           </div>
 
@@ -412,29 +442,29 @@
           </div>
 
           <div class="footer-col">
-            <h3>Brand</h3>
+            <h3>Account</h3>
             <ul>
-              <li><a href="#about">Our Craftsmanship</a></li>
+              <li><a href="login.html">Sign In / Orders</a></li>
+              <li><a href="admin.html">Admin Console</a></li>
               <li><button type="button" data-open-dialog="wishlist-dialog">Saved Wishlist</button></li>
               <li><button type="button" data-open-dialog="cart-dialog">Shopping Bag</button></li>
-              <li><button type="button" data-open-dialog="search-dialog">Search Catalog</button></li>
             </ul>
           </div>
 
           <div class="footer-col">
-            <h3>Customer Care</h3>
+            <h3>Support</h3>
             <ul>
               <li><a href="mailto:hello@jw-atelier.com">hello@jw-atelier.com</a></li>
-              <li><span>Mon – Sat · 9:00 AM – 6:00 PM</span></li>
-              <li><span>Worldwide Insured Shipping</span></li>
-              <li><span>30-Day Hassle-Free Returns</span></li>
+              <li><span>Mon – Sat · 09:00 – 18:00</span></li>
+              <li><span>Insured Global Shipping</span></li>
+              <li><span>30-Day Returns</span></li>
             </ul>
           </div>
         </div>
 
         <div class="footer-bottom">
           <span>&copy; 2026 J&amp;W Jackets &amp; Watches. All rights reserved.</span>
-          <span>Visa · Mastercard · American Express · Apple Pay</span>
+          <span>Visa · Mastercard · American Express · UPI</span>
         </div>
       </div>
     </footer>
@@ -443,7 +473,7 @@
     <dialog id="quick-view-dialog" class="modal-dialog" closedby="any" aria-labelledby="qv-dialog-title">
       <div class="dialog-shell">
         <div class="dialog-header">
-          <h1 id="qv-dialog-title">Product Details</h1>
+          <h1 id="qv-dialog-title">Product Specification</h1>
           <form method="dialog">
             <button type="submit" class="dialog-close" aria-label="Close product details">&times;</button>
           </form>
@@ -539,20 +569,21 @@
     <dialog id="mobile-menu-dialog" class="drawer-dialog drawer-dialog--left" closedby="any" aria-labelledby="mobile-menu-title">
       <div class="dialog-shell">
         <div class="dialog-header">
-          <h1 id="mobile-menu-title">J&amp;W Menu</h1>
+          <h1 id="mobile-menu-title">J&amp;W Navigation</h1>
           <form method="dialog">
             <button type="submit" class="dialog-close" aria-label="Close menu">&times;</button>
           </form>
         </div>
         <nav class="dialog-body" aria-label="Mobile navigation">
-          <ul class="nav-links" style="flex-direction: column; align-items: flex-start; gap: 18px; font-size: 18px;">
-            <li><button type="button" data-jump-category="all">Shop All</button></li>
+          <ul class="nav-links" style="flex-direction: column; align-items: flex-start; gap: 18px; font-size: 16px;">
+            <li><button type="button" data-jump-category="all">Catalog</button></li>
             <li><button type="button" data-jump-category="jackets">Jackets</button></li>
             <li><button type="button" data-jump-category="watches">Watches</button></li>
             <li><a href="#pairings" data-action="close-mobile-link">Signature Pairings</a></li>
             <li><a href="#about" data-action="close-mobile-link">Our Craft</a></li>
-            <li><a href="#contact" data-action="close-mobile-link">Contact</a></li>
+            <li><a href="#contact" data-action="close-mobile-link">Support</a></li>
             <li><a id="mobile-account-link" href="login.html">Sign in</a></li>
+            <li><a href="admin.html">Admin Console</a></li>
           </ul>
         </nav>
       </div>

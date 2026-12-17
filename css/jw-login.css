@@ -35,9 +35,7 @@
   display: grid;
   place-items: center;
   padding: clamp(32px, 6vw, 72px) 20px;
-  background:
-    radial-gradient(ellipse at 12% 18%, rgba(154, 107, 66, 0.1), transparent 42%),
-    var(--bg-canvas);
+  background-color: var(--bg-surface);
 }
 
 .login-card {
@@ -62,15 +60,16 @@
 }
 
 .login-aside .section-kicker {
-  color: #dec0a1;
+  color: rgba(245, 245, 245, 0.6);
 }
 
 .login-aside h1 {
   margin: 0 0 14px;
   font-family: var(--font-display);
-  font-size: clamp(42px, 5vw, 62px);
-  font-weight: 500;
-  line-height: 1;
+  font-size: clamp(36px, 4.4vw, 52px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
 }
 
 .login-aside p {
