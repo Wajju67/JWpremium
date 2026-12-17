@@ -2048,23 +2048,29 @@
   }
 
   /* Hero Carousel */
-  .hero-carousel-track {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
+  .hero-carousel-viewport {
+    overflow: hidden;
     touch-action: pan-y;
   }
 
-  .hero-carousel-track::-webkit-scrollbar {
-    display: none;
+  .hero-carousel-track {
+    display: flex;
+    will-change: transform;
+  }
+
+  .hero-carousel-track.is-animating {
+    transition: transform 560ms var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-carousel-track.is-animating {
+      transition: none;
+    }
   }
 
   .hero-slide {
     flex: 0 0 100%;
     min-width: 100%;
-    scroll-snap-align: center;
   }
 
   .hero-carousel-nav {

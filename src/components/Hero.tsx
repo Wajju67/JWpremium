@@ -28,8 +28,7 @@ export const Hero: React.FC = () => {
 
   const hasMultiple = slides.length > 1;
 
-  // For endless forward/backward transitions, surround the real slides with trailing/leading clones:
-  // [cloneLast, slide0, slide1, ..., slide(N-1), cloneFirst]
+  // Endless loop track: [cloneLast, slide0, slide1, ..., slide(N-1), cloneFirst]
   const loopTrackItems = useMemo(() => {
     if (!hasMultiple) {
       return slides.map((slide, idx) => ({ slide, realIdx: idx, isClone: false, key: slide.id }));
@@ -48,184 +47,144 @@ export const Hero: React.FC = () => {
   }, [slides, hasMultiple]);
 
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const activeIndexRef = useRef(0);
-  const animatingRef = useRef(false);
-  const settleTimerRef = useRef<number | null>(null);
-  const scrollRafRef = useRef<number | null>(null);
+  const trackPosRef = useRef(hasMultiple ? 1 : 0);
+  const swipeStartXRef = useRef<number | null>(null);
+  const reenableRaf1Ref = useRef<number | null>(null);
+  const reenableRaf2Ref = useRef<number | null>(null);
 
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [trackPos, setTrackPos] = useState(() => (hasMultiple ? 1 : 0));
+  const [isTransitioning, setIsTransitioning] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
   const [navHovered, setNavHovered] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
 
-  const instantJumpToTrackPos = useCallback((trackPos: number) => {
-    const track = trackRef.current;
-    if (!track || track.clientWidth <= 0) return;
-    track.style.scrollSnapType = 'none';
-    track.style.scrollBehavior = 'auto';
-    track.scrollLeft = trackPos * track.clientWidth;
-    void track.offsetWidth;
-    window.requestAnimationFrame(() => {
-      if (!trackRef.current) return;
-      trackRef.current.style.scrollSnapType = '';
-      trackRef.current.style.scrollBehavior = '';
-    });
+  // Derive active real slide index immediately for crisp marker highlight
+  const activeIndex = !hasMultiple
+    ? 0
+    : trackPos <= 0
+      ? slides.length - 1
+      : trackPos >= slides.length + 1
+        ? 0
+        : trackPos - 1;
+
+  // Reset track position cleanly if banners are added/removed
+  useEffect(() => {
+    const startPos = hasMultiple ? 1 : 0;
+    trackPosRef.current = startPos;
+    setIsTransitioning(false);
+    setTrackPos(startPos);
+  }, [hasMultiple, slides.length]);
+
+  const clearReenableRafs = useCallback(() => {
+    if (reenableRaf1Ref.current !== null) {
+      window.cancelAnimationFrame(reenableRaf1Ref.current);
+      reenableRaf1Ref.current = null;
+    }
+    if (reenableRaf2Ref.current !== null) {
+      window.cancelAnimationFrame(reenableRaf2Ref.current);
+      reenableRaf2Ref.current = null;
+    }
   }, []);
 
-  // Initialize starting position on slide 0 (track index 1 when looping) & handle slide count edits
-  useEffect(() => {
-    if (!hasMultiple) {
-      activeIndexRef.current = 0;
-      setActiveIndex(0);
-      return;
-    }
-    const safeIdx = activeIndexRef.current >= slides.length ? 0 : activeIndexRef.current;
-    activeIndexRef.current = safeIdx;
-    setActiveIndex(safeIdx);
-    instantJumpToTrackPos(safeIdx + 1);
-  }, [hasMultiple, slides.length, instantJumpToTrackPos]);
-
-  // Keep snapped position aligned cleanly on viewport resize
-  useEffect(() => {
-    if (!hasMultiple) return;
-    const onResize = () => {
-      instantJumpToTrackPos(activeIndexRef.current + 1);
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [hasMultiple, instantJumpToTrackPos]);
-
-  // Wrap silently when scroll rests on a leading (0) or trailing (N+1) clone
-  const settleTrackPosition = useCallback(() => {
-    if (settleTimerRef.current !== null) {
-      window.clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = null;
-    }
-    animatingRef.current = false;
-
-    const track = trackRef.current;
-    if (!hasMultiple || !track || track.clientWidth <= 0) return;
-
-    const pos = Math.round(track.scrollLeft / track.clientWidth);
-    if (pos <= 0) {
-      const lastReal = slides.length - 1;
-      activeIndexRef.current = lastReal;
-      setActiveIndex(lastReal);
-      instantJumpToTrackPos(slides.length);
-    } else if (pos >= slides.length + 1) {
-      activeIndexRef.current = 0;
-      setActiveIndex(0);
-      instantJumpToTrackPos(1);
-    } else {
-      const real = Math.max(0, Math.min(slides.length - 1, pos - 1));
-      activeIndexRef.current = real;
-      setActiveIndex(real);
-    }
-  }, [hasMultiple, slides.length, instantJumpToTrackPos]);
-
-  const animateToTrackPos = useCallback(
-    (targetTrackPos: number, realIdx: number, announce: boolean) => {
-      const track = trackRef.current;
-      activeIndexRef.current = realIdx;
-      setActiveIndex(realIdx);
-      if (announce) {
-        setLiveStatus(`Slide ${realIdx + 1} of ${slides.length}: ${slides[realIdx]?.titleLine1 || ''}`);
-      }
-      if (!track || track.clientWidth <= 0) return;
-
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reduced) {
-        const finalRealPos = realIdx + 1;
-        instantJumpToTrackPos(finalRealPos);
-        return;
-      }
-
-      // If currently resting on a clone edge before next click, re-anchor silently first
-      const currentPos = Math.round(track.scrollLeft / track.clientWidth);
-      if (currentPos <= 0 || currentPos >= slides.length + 1) {
-        instantJumpToTrackPos(realIdx + 1);
-      }
-
-      animatingRef.current = true;
-      if (settleTimerRef.current !== null) {
-        window.clearTimeout(settleTimerRef.current);
-      }
-      settleTimerRef.current = window.setTimeout(settleTrackPosition, 750);
-
-      track.scrollTo({
-        left: targetTrackPos * track.clientWidth,
-        behavior: 'smooth',
+  const snapSilentlyTo = useCallback(
+    (realPos: number) => {
+      clearReenableRafs();
+      trackPosRef.current = realPos;
+      setIsTransitioning(false);
+      setTrackPos(realPos);
+      // Force reflow before re-enabling transition two frames later so browser never animates the snap
+      reenableRaf1Ref.current = window.requestAnimationFrame(() => {
+        if (trackRef.current) {
+          void trackRef.current.offsetWidth;
+        }
+        reenableRaf2Ref.current = window.requestAnimationFrame(() => {
+          setIsTransitioning(true);
+        });
       });
     },
-    [slides, instantJumpToTrackPos, settleTrackPosition]
+    [clearReenableRafs]
   );
+
+  // If resting on a clone edge (pos 0 or slides.length + 1), silently wrap back to real mirror slide
+  const wrapIfOnClone = useCallback(() => {
+    if (!hasMultiple) return;
+    const pos = trackPosRef.current;
+    if (pos <= 0) {
+      snapSilentlyTo(slides.length);
+    } else if (pos >= slides.length + 1) {
+      snapSilentlyTo(1);
+    }
+  }, [hasMultiple, slides.length, snapSilentlyTo]);
+
+  // Safety fallback if transitionend didn't fire (e.g. backgrounded browser tab)
+  useEffect(() => {
+    if (!hasMultiple) return;
+    if (trackPos !== 0 && trackPos !== slides.length + 1) return;
+    const timer = window.setTimeout(() => {
+      wrapIfOnClone();
+    }, 680);
+    return () => window.clearTimeout(timer);
+  }, [hasMultiple, trackPos, slides.length, wrapIfOnClone]);
 
   const stepSlide = useCallback(
     (delta: 1 | -1, announce = true) => {
       if (!hasMultiple) return;
-      const currentReal = activeIndexRef.current;
-      const nextReal = (currentReal + delta + slides.length) % slides.length;
-      // Wrapping forward from last -> first animates to trailing clone (slides.length + 1)
-      // Wrapping backward from first -> last animates to leading clone (0)
-      const targetTrackPos =
-        delta === 1 && currentReal === slides.length - 1
-          ? slides.length + 1
-          : delta === -1 && currentReal === 0
-            ? 0
-            : nextReal + 1;
+      clearReenableRafs();
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      animateToTrackPos(targetTrackPos, nextReal, announce);
+      let base = trackPosRef.current;
+      if (base <= 0) base = slides.length;
+      else if (base >= slides.length + 1) base = 1;
+
+      const targetPos = reduced
+        ? ((base - 1 + delta + slides.length) % slides.length) + 1
+        : Math.max(0, Math.min(slides.length + 1, base + delta));
+
+      const targetReal =
+        targetPos <= 0
+          ? slides.length - 1
+          : targetPos >= slides.length + 1
+            ? 0
+            : targetPos - 1;
+
+      if (announce) {
+        setLiveStatus(
+          `Slide ${targetReal + 1} of ${slides.length}: ${slides[targetReal]?.titleLine1 || ''}`
+        );
+      }
+
+      // If starting right off a clone edge, commit the mirrored start pos synchronously first
+      if (trackPosRef.current !== base && trackRef.current) {
+        trackRef.current.style.transition = 'none';
+        trackRef.current.style.transform = `translate3d(-${base * 100}%, 0, 0)`;
+        void trackRef.current.offsetWidth;
+        trackRef.current.style.transition = '';
+        trackRef.current.style.transform = '';
+      }
+
+      trackPosRef.current = targetPos;
+      setIsTransitioning(!reduced);
+      setTrackPos(targetPos);
     },
-    [hasMultiple, slides.length, animateToTrackPos]
+    [hasMultiple, slides, clearReenableRafs]
   );
 
   const jumpToSlide = useCallback(
     (targetRealIdx: number) => {
       if (!hasMultiple) return;
+      clearReenableRafs();
       const clamped = ((targetRealIdx % slides.length) + slides.length) % slides.length;
-      animateToTrackPos(clamped + 1, clamped, true);
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const targetPos = clamped + 1;
+      trackPosRef.current = targetPos;
+      setIsTransitioning(!reduced);
+      setTrackPos(targetPos);
+      setLiveStatus(`Slide ${clamped + 1} of ${slides.length}: ${slides[clamped]?.titleLine1 || ''}`);
     },
-    [hasMultiple, slides.length, animateToTrackPos]
+    [hasMultiple, slides, clearReenableRafs]
   );
 
-  // Track manual touch/mouse scrolling + settle clone snaps
-  const handleTrackScroll = () => {
-    if (animatingRef.current) {
-      if (settleTimerRef.current !== null) {
-        window.clearTimeout(settleTimerRef.current);
-      }
-      settleTimerRef.current = window.setTimeout(settleTrackPosition, 160);
-      return;
-    }
-
-    if (scrollRafRef.current !== null) return;
-    scrollRafRef.current = window.requestAnimationFrame(() => {
-      scrollRafRef.current = null;
-      const track = trackRef.current;
-      if (!track || track.clientWidth <= 0) return;
-      const pos = Math.round(track.scrollLeft / track.clientWidth);
-      const mappedReal =
-        pos <= 0 ? slides.length - 1 : pos >= slides.length + 1 ? 0 : pos - 1;
-      if (mappedReal !== activeIndexRef.current) {
-        activeIndexRef.current = mappedReal;
-        setActiveIndex(mappedReal);
-      }
-      if (settleTimerRef.current !== null) {
-        window.clearTimeout(settleTimerRef.current);
-      }
-      settleTimerRef.current = window.setTimeout(settleTrackPosition, 160);
-    });
-  };
-
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track || !hasMultiple) return;
-    const onScrollEnd = () => settleTrackPosition();
-    track.addEventListener('scrollend', onScrollEnd);
-    return () => track.removeEventListener('scrollend', onScrollEnd);
-  }, [hasMultiple, settleTrackPosition]);
-
-  // Continuous forward loop slideshow
+  // Automatic continuous forward slideshow
   useEffect(() => {
     if (!hasMultiple || userPaused || navHovered) return;
     const intervalSec =
@@ -240,11 +199,27 @@ export const Hero: React.FC = () => {
   }, [hasMultiple, userPaused, navHovered, hero.autoRotateSeconds, stepSlide]);
 
   useEffect(() => {
-    return () => {
-      if (scrollRafRef.current !== null) window.cancelAnimationFrame(scrollRafRef.current);
-      if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
-    };
-  }, []);
+    return () => clearReenableRafs();
+  }, [clearReenableRafs]);
+
+  const handleTransitionEnd = (e: React.TransitionEvent<HTMLDivElement>) => {
+    if (e.target !== trackRef.current || e.propertyName !== 'transform') return;
+    wrapIfOnClone();
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!hasMultiple || e.button !== 0) return;
+    swipeStartXRef.current = e.clientX;
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!hasMultiple || swipeStartXRef.current === null) return;
+    const diff = e.clientX - swipeStartXRef.current;
+    swipeStartXRef.current = null;
+    if (Math.abs(diff) >= 48) {
+      stepSlide(diff < 0 ? 1 : -1);
+    }
+  };
 
   const autoEnabled =
     hasMultiple && (typeof hero.autoRotateSeconds !== 'number' || hero.autoRotateSeconds > 0);
@@ -256,97 +231,125 @@ export const Hero: React.FC = () => {
       aria-label={hasMultiple ? 'Featured atelier releases' : 'Featured atelier release'}
     >
       <div
-        ref={trackRef}
-        className={hasMultiple ? 'hero-carousel-track' : undefined}
-        onScroll={hasMultiple ? handleTrackScroll : undefined}
-        tabIndex={hasMultiple ? 0 : undefined}
-        role={hasMultiple ? 'group' : undefined}
-        aria-label={hasMultiple ? 'Hero banner slides' : undefined}
+        className={hasMultiple ? 'hero-carousel-viewport' : undefined}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
       >
-        {loopTrackItems.map(({ slide, realIdx, isClone, key }) => (
-          <div
-            key={key}
-            className="hero-slide"
-            role={hasMultiple && !isClone ? 'group' : undefined}
-            aria-roledescription={hasMultiple && !isClone ? 'slide' : undefined}
-            aria-label={hasMultiple && !isClone ? `${realIdx + 1} of ${slides.length}` : undefined}
-            aria-hidden={isClone ? true : undefined}
-            {...(isClone ? ({ inert: '' } as Record<string, string>) : {})}
-          >
-            <div className="container hero-split">
-              <div className="hero-copy-col">
-                <div className="hero-copy-inner">
-                  {slide.eyebrow ? <span className="kicker">{slide.eyebrow}</span> : null}
-                  {realIdx === 0 && !isClone ? (
-                    <h1 className="hero-serif-title">
-                      {slide.titleLine1}
-                      {slide.titleLine2 ? (
-                        <>
-                          <br />
-                          <em>{slide.titleLine2}</em>
-                        </>
-                      ) : null}
-                    </h1>
-                  ) : (
-                    <h2 className="hero-serif-title">
-                      {slide.titleLine1}
-                      {slide.titleLine2 ? (
-                        <>
-                          <br />
-                          <em>{slide.titleLine2}</em>
-                        </>
-                      ) : null}
-                    </h2>
-                  )}
-                  {slide.subtitle ? <p className="hero-editorial-sub">{slide.subtitle}</p> : null}
+        <div
+          ref={trackRef}
+          className={
+            hasMultiple
+              ? `hero-carousel-track ${isTransitioning ? 'is-animating' : ''}`
+              : undefined
+          }
+          style={
+            hasMultiple
+              ? { transform: `translate3d(-${trackPos * 100}%, 0, 0)` }
+              : undefined
+          }
+          onTransitionEnd={hasMultiple ? handleTransitionEnd : undefined}
+          tabIndex={hasMultiple ? 0 : undefined}
+          role={hasMultiple ? 'group' : undefined}
+          aria-label={hasMultiple ? 'Hero banner slides' : undefined}
+          onKeyDown={
+            hasMultiple
+              ? (e) => {
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    stepSlide(1);
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    stepSlide(-1);
+                  }
+                }
+              : undefined
+          }
+        >
+          {loopTrackItems.map(({ slide, realIdx, isClone, key }) => (
+            <div
+              key={key}
+              className="hero-slide"
+              role={hasMultiple && !isClone ? 'group' : undefined}
+              aria-roledescription={hasMultiple && !isClone ? 'slide' : undefined}
+              aria-label={hasMultiple && !isClone ? `${realIdx + 1} of ${slides.length}` : undefined}
+              aria-hidden={isClone ? true : undefined}
+              {...(isClone ? ({ inert: '' } as Record<string, string>) : {})}
+            >
+              <div className="container hero-split">
+                <div className="hero-copy-col">
+                  <div className="hero-copy-inner">
+                    {slide.eyebrow ? <span className="kicker">{slide.eyebrow}</span> : null}
+                    {realIdx === 0 && !isClone ? (
+                      <h1 className="hero-serif-title">
+                        {slide.titleLine1}
+                        {slide.titleLine2 ? (
+                          <>
+                            <br />
+                            <em>{slide.titleLine2}</em>
+                          </>
+                        ) : null}
+                      </h1>
+                    ) : (
+                      <h2 className="hero-serif-title">
+                        {slide.titleLine1}
+                        {slide.titleLine2 ? (
+                          <>
+                            <br />
+                            <em>{slide.titleLine2}</em>
+                          </>
+                        ) : null}
+                      </h2>
+                    )}
+                    {slide.subtitle ? <p className="hero-editorial-sub">{slide.subtitle}</p> : null}
 
-                  <div className="cta-row">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => jumpToCategory(slide.primaryCtaCategory)}
-                    >
-                      {slide.primaryCtaLabel || 'Shop Jackets'}
-                    </button>
-                    {slide.secondaryCtaLabel ? (
+                    <div className="cta-row">
                       <button
                         type="button"
-                        className="btn btn-outline"
-                        onClick={() => jumpToCategory(slide.secondaryCtaCategory)}
+                        className="btn btn-primary"
+                        onClick={() => jumpToCategory(slide.primaryCtaCategory)}
                       >
-                        {slide.secondaryCtaLabel}
+                        {slide.primaryCtaLabel || 'Shop Jackets'}
                       </button>
-                    ) : null}
+                      {slide.secondaryCtaLabel ? (
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() => jumpToCategory(slide.secondaryCtaCategory)}
+                        >
+                          {slide.secondaryCtaLabel}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="hero-index-strip">
+                    <button type="button" onClick={() => jumpToCategory('jackets')}>
+                      <span className="hero-index-num">01</span>
+                      <span>Tailored Jackets</span>
+                    </button>
+                    <button type="button" onClick={() => jumpToCategory('watches')}>
+                      <span className="hero-index-num">02</span>
+                      <span>Mechanical Watches</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="hero-index-strip">
-                  <button type="button" onClick={() => jumpToCategory('jackets')}>
-                    <span className="hero-index-num">01</span>
-                    <span>Tailored Jackets</span>
-                  </button>
-                  <button type="button" onClick={() => jumpToCategory('watches')}>
-                    <span className="hero-index-num">02</span>
-                    <span>Mechanical Watches</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="hero-frame-col">
-                <div className="hero-frame">
-                  <img
-                    src={slide.image || 'images/jw-hero-banner.jpg'}
-                    alt={isClone ? '' : slide.imageAlt || 'J&W outerwear and timepiece showcase'}
-                    width={1600}
-                    height={900}
-                    fetchPriority={realIdx === 0 && !isClone ? 'high' : 'auto'}
-                    loading="eager"
-                  />
+                <div className="hero-frame-col">
+                  <div className="hero-frame">
+                    <img
+                      src={slide.image || 'images/jw-hero-banner.jpg'}
+                      alt={isClone ? '' : slide.imageAlt || 'J&W outerwear and timepiece showcase'}
+                      width={1600}
+                      height={900}
+                      fetchPriority={realIdx === 0 && !isClone ? 'high' : 'auto'}
+                      loading="eager"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       {hasMultiple ? (
