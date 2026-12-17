@@ -1596,12 +1596,16 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    background-color: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.24);
+    background-color: color-mix(in srgb, var(--ink-inverse) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ink-inverse) 26%, transparent);
     font-family: var(--font-display);
     font-size: 22px;
     font-weight: 600;
     margin-bottom: 16px;
+  }
+
+  .profile-kicker {
+    color: color-mix(in srgb, var(--ink-inverse) 72%, transparent);
   }
 
   .profile-sidebar h1 {
@@ -1615,7 +1619,7 @@
   .profile-email {
     margin: 0;
     font-size: 13px;
-    opacity: 0.72;
+    opacity: 0.78;
     word-break: break-all;
   }
 
@@ -1625,12 +1629,13 @@
     gap: 10px;
     margin: 0;
     padding-block: 16px;
-    border-block: 1px solid rgba(255, 255, 255, 0.14);
+    border-block: 1px solid color-mix(in srgb, var(--ink-inverse) 18%, transparent);
   }
 
   .profile-stats div {
     display: flex;
     flex-direction: column-reverse;
+    justify-content: flex-end;
     gap: 2px;
   }
 
@@ -1638,7 +1643,7 @@
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    opacity: 0.65;
+    opacity: 0.72;
   }
 
   .profile-stats dd {
@@ -1653,13 +1658,26 @@
     gap: 8px;
   }
 
+  .profile-side-primary {
+    background-color: var(--ink-inverse);
+    color: var(--bg-inverse);
+    border-color: var(--ink-inverse);
+  }
+
+  .profile-side-primary:hover:not(:disabled) {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
   .profile-side-outline {
     color: var(--ink-inverse);
-    border-color: rgba(255, 255, 255, 0.28);
+    border-color: color-mix(in srgb, var(--ink-inverse) 34%, transparent);
   }
 
   .profile-side-outline:hover {
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: color-mix(in srgb, var(--ink-inverse) 10%, transparent);
+    border-color: var(--ink-inverse);
   }
 
   .profile-main {

@@ -248,16 +248,14 @@ export const ProfilePage: React.FC = () => {
             <div className="profile-avatar" aria-hidden="true">
               {initials}
             </div>
-            <span className="kicker" style={{ color: 'rgba(255,255,255,0.65)' }}>
-              Member Atelier
-            </span>
+            <span className="kicker profile-kicker">Member Atelier</span>
             <h1 id="profile-heading">{displayName || 'J&W Member'}</h1>
             <p className="profile-email">{user?.email || 'Preview session'}</p>
           </div>
 
           <dl className="profile-stats">
             <div>
-              <dt>Saved Addresses</dt>
+              <dt>Addresses</dt>
               <dd>{savedAddresses.length}</dd>
             </div>
             <div>
@@ -273,7 +271,7 @@ export const ProfilePage: React.FC = () => {
           <div className="profile-side-actions">
             <button
               type="button"
-              className="btn btn-light btn-sm btn-full"
+              className="btn btn-sm btn-full profile-side-primary"
               onClick={() => navigate('store', 'shop')}
             >
               Continue Shopping
