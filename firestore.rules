@@ -21,6 +21,7 @@ rules_version = '2';
 //   - name: string (required, 1..120 chars)
 //   - subtitle: string (required, 0..180 chars)
 //   - price: number (int or float, required, 0..10000000)
+//   - variantPrices: map (optional, 0..20 entries mapping variant label to price)
 //   - stockStatus: string (required, 'in_stock' | 'low_stock' | 'out_of_stock')
 //   - stockCount: int (required, 0..100000)
 //   - image: string (required, 1..150000 chars; relative path, HTTPS URL, or base64 image data URI)
@@ -277,6 +278,7 @@ service cloud.firestore {
         'name',
         'subtitle',
         'price',
+        'variantPrices',
         'stockStatus',
         'stockCount',
         'image',
@@ -302,6 +304,8 @@ service cloud.firestore {
              (data.price is int || data.price is float) &&
              data.price >= 0 &&
              data.price <= 10000000 &&
+             (!('variantPrices' in data) ||
+              (data.variantPrices is map && data.variantPrices.size() <= 20)) &&
              data.stockStatus is string &&
              data.stockStatus in ['in_stock', 'low_stock', 'out_of_stock'] &&
              data.stockCount is int &&

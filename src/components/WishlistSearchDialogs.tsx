@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { formatINR } from '../lib/format';
+import { formatINR, getProductPriceRange } from '../lib/format';
 import { NativeDialog } from './NativeDialog';
 
 export const WishlistDialog: React.FC = () => {
@@ -32,38 +32,41 @@ export const WishlistDialog: React.FC = () => {
         </div>
       ) : (
         <div className="cart-list">
-          {savedProducts.map((product) => (
-            <div key={product.id} className="cart-item">
-              <img src={product.image} alt={product.name} width={70} height={92} />
-              <div>
-                <div className="cart-item-top">
-                  <span>{product.name}</span>
-                  <span>{formatINR(product.price)}</span>
-                </div>
-                <p className="cart-item-variant">{product.subtitle}</p>
-                <div className="cart-item-actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => {
-                      addToCart(product.id);
-                      setWishlistOpen(false);
-                      setCartOpen(true);
-                    }}
-                  >
-                    Move to Bag
-                  </button>
-                  <button
-                    type="button"
-                    className="link-muted"
-                    onClick={() => toggleWishlist(product.id)}
-                  >
-                    Remove
-                  </button>
+          {savedProducts.map((product) => {
+            const range = getProductPriceRange(product);
+            return (
+              <div key={product.id} className="cart-item">
+                <img src={product.image} alt={product.name} width={70} height={92} />
+                <div>
+                  <div className="cart-item-top">
+                    <span>{product.name}</span>
+                    <span>{range.hasRange ? `From ${formatINR(range.min)}` : formatINR(range.min)}</span>
+                  </div>
+                  <p className="cart-item-variant">{product.subtitle}</p>
+                  <div className="cart-item-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        addToCart(product.id);
+                        setWishlistOpen(false);
+                        setCartOpen(true);
+                      }}
+                    >
+                      Move to Bag
+                    </button>
+                    <button
+                      type="button"
+                      className="link-muted"
+                      onClick={() => toggleWishlist(product.id)}
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </NativeDialog>
@@ -116,26 +119,31 @@ export const SearchDialog: React.FC = () => {
         </div>
       ) : (
         <div className="search-results">
-          {matches.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="search-hit"
-              onClick={() => {
-                setSearchOpen(false);
-                openQuickView(p.id);
-              }}
-            >
-              <img src={p.image} alt={p.name} width={52} height={68} />
-              <div>
-                <strong style={{ display: 'block' }}>{p.name}</strong>
-                <span className="product-sub">
-                  {p.categoryLabel} · {p.subtitle}
-                </span>
-              </div>
-              <strong style={{ fontFamily: 'var(--font-mono)' }}>{formatINR(p.price)}</strong>
-            </button>
-          ))}
+          {matches.map((p) => {
+            const range = getProductPriceRange(p);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className="search-hit"
+                onClick={() => {
+                  setSearchOpen(false);
+                  openQuickView(p.id);
+                }}
+              >
+                <img src={p.image} alt={p.name} width={52} height={68} />
+                <div>
+                  <strong style={{ display: 'block' }}>{p.name}</strong>
+                  <span className="product-sub">
+                    {p.categoryLabel} · {p.subtitle}
+                  </span>
+                </div>
+                <strong style={{ fontFamily: 'var(--font-mono)' }}>
+                  {range.hasRange ? `From ${formatINR(range.min)}` : formatINR(range.min)}
+                </strong>
+              </button>
+            );
+          })}
         </div>
       )}
     </NativeDialog>

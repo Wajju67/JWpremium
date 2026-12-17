@@ -1,6 +1,6 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
-import { formatINR } from '../lib/format';
+import { formatINR, getVariantPrice } from '../lib/format';
 import { NativeDialog } from './NativeDialog';
 
 const FREE_SHIPPING_THRESHOLD = 250;
@@ -20,7 +20,7 @@ export const CartDrawer: React.FC = () => {
   let subtotal = 0;
   for (const item of cart) {
     const product = products.find((p) => p.id === item.id);
-    if (product) subtotal += product.price * item.qty;
+    if (product) subtotal += getVariantPrice(product, item.variant) * item.qty;
   }
 
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
@@ -84,6 +84,7 @@ export const CartDrawer: React.FC = () => {
           {cart.map((entry, idx) => {
             const product = products.find((p) => p.id === entry.id);
             if (!product) return null;
+            const unitPrice = getVariantPrice(product, entry.variant);
 
             return (
               <div key={`${entry.id}-${entry.variant}`} className="cart-item">
@@ -91,7 +92,7 @@ export const CartDrawer: React.FC = () => {
                 <div>
                   <div className="cart-item-top">
                     <span>{product.name}</span>
-                    <span>{formatINR(product.price * entry.qty)}</span>
+                    <span>{formatINR(unitPrice * entry.qty)}</span>
                   </div>
                   <p className="cart-item-variant">{entry.variant}</p>
                   <div className="cart-item-actions">

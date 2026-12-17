@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { createOrder, formatFirebaseError, isConfigured } from '../lib/firebase';
-import { formatINR } from '../lib/format';
+import { formatINR, getVariantPrice } from '../lib/format';
 import type { OrderItem } from '../types';
 import { NativeDialog } from './NativeDialog';
 
@@ -41,13 +41,14 @@ export const CheckoutDialog: React.FC = () => {
     const product = products.find((p) => p.id === entry.id);
     if (!product) continue;
     const qty = Math.max(1, Math.floor(entry.qty));
-    subtotal += product.price * qty;
+    const unitPrice = getVariantPrice(product, entry.variant);
+    subtotal += unitPrice * qty;
     orderItems.push({
       id: product.id,
       name: product.name,
       variant: entry.variant,
       qty,
-      unitPrice: product.price,
+      unitPrice,
     });
   }
 

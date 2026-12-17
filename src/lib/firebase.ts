@@ -383,6 +383,25 @@ function sanitizeProductImages(imagesInput: unknown, fallbackImage?: string): st
   return clean;
 }
 
+function sanitizeVariantPrices(
+  rawPrices: unknown,
+  variants: string[]
+): Record<string, number> {
+  if (!rawPrices || typeof rawPrices !== 'object') return {};
+  const map: Record<string, number> = {};
+  const input = rawPrices as Record<string, unknown>;
+  for (const variant of variants.slice(0, 20)) {
+    if (!Object.prototype.hasOwnProperty.call(input, variant)) continue;
+    const raw = input[variant];
+    if (raw === '' || raw === null || raw === undefined) continue;
+    const num = Number(raw);
+    if (Number.isFinite(num) && num >= 0) {
+      map[variant] = Math.min(10000000, Math.round(num * 100) / 100);
+    }
+  }
+  return map;
+}
+
 function sanitizeProductPayload(input: Partial<Product> & { id: string }, docId: string): Product {
   const category = input.category === 'watches' ? 'watches' : 'jackets';
   const categoryLabel =
@@ -405,6 +424,8 @@ function sanitizeProductPayload(input: Partial<Product> & { id: string }, docId:
     variants.push(category === 'watches' ? 'Standard Strap' : 'Standard');
   }
 
+  const variantPrices = sanitizeVariantPrices(input.variantPrices, variants);
+
   const highlights = (Array.isArray(input.highlights) ? input.highlights : [])
     .map((h) => clampString(h, 200))
     .filter(Boolean)
@@ -426,6 +447,7 @@ function sanitizeProductPayload(input: Partial<Product> & { id: string }, docId:
     name: clampString(input.name || '', 120),
     subtitle: clampString(input.subtitle || '', 180),
     price,
+    variantPrices,
     stockStatus,
     stockCount,
     image: primaryImage,
@@ -458,6 +480,8 @@ export function subscribeCatalogProducts(
             ? data.createdAt.toMillis()
             : 0;
         const images = sanitizeProductImages(data.images, data.image);
+        const variants =
+          Array.isArray(data.variants) && data.variants.length > 0 ? data.variants : ['Standard'];
         items.push({
           id: data.id || docSnap.id,
           category: data.category === 'watches' ? 'watches' : 'jackets',
@@ -466,11 +490,12 @@ export function subscribeCatalogProducts(
           name: data.name || 'Untitled Piece',
           subtitle: data.subtitle || '',
           price: Number(data.price || 0),
+          variantPrices: sanitizeVariantPrices(data.variantPrices, variants),
           stockStatus: normalizeStockStatus(data.stockStatus, data.stockCount),
           stockCount: typeof data.stockCount === 'number' ? data.stockCount : 12,
           image: images[0] || data.image || 'images/jw-jacket-1.jpg',
           images,
-          variants: Array.isArray(data.variants) && data.variants.length > 0 ? data.variants : ['Standard'],
+          variants,
           variantLabel: data.variantLabel || 'Select Option',
           description: data.description || '',
           highlights: Array.isArray(data.highlights) ? data.highlights : [],

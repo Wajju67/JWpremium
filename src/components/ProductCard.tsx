@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { formatINR } from '../lib/format';
+import { formatINR, getProductPriceRange } from '../lib/format';
 import type { Product } from '../types';
 
 export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
@@ -10,6 +10,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   const isSaved = wishlist.includes(product.id);
   const isOut = product.stockStatus === 'out_of_stock' || product.stockCount <= 0;
   const isLow = !isOut && (product.stockStatus === 'low_stock' || product.stockCount <= 3);
+  const priceRange = getProductPriceRange(product);
 
   const gallery =
     Array.isArray(product.images) && product.images.length > 0 ? product.images : [product.image];
@@ -79,7 +80,9 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
 
       <div className="product-meta">
         <span className="product-cat">{product.categoryLabel}</span>
-        <span className="product-price">{formatINR(product.price)}</span>
+        <span className="product-price">
+          {priceRange.hasRange ? `From ${formatINR(priceRange.min)}` : formatINR(priceRange.min)}
+        </span>
       </div>
       <h3 className="product-name">
         <button type="button" onClick={() => openQuickView(product.id)}>

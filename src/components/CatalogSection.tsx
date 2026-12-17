@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../context/StoreContext';
+import { getProductPriceRange } from '../lib/format';
 import { ProductCard } from './ProductCard';
 
 export const CatalogSection: React.FC = () => {
@@ -29,10 +30,14 @@ export const CatalogSection: React.FC = () => {
     });
 
     if (sortBy === 'price-asc') {
-      return [...filtered].sort((a, b) => a.price - b.price);
+      return [...filtered].sort(
+        (a, b) => getProductPriceRange(a).min - getProductPriceRange(b).min
+      );
     }
     if (sortBy === 'price-desc') {
-      return [...filtered].sort((a, b) => b.price - a.price);
+      return [...filtered].sort(
+        (a, b) => getProductPriceRange(b).min - getProductPriceRange(a).min
+      );
     }
     return filtered;
   }, [products, activeCategory, sortBy, queryText]);

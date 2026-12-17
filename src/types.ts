@@ -13,6 +13,7 @@ export interface Product {
   name: string;
   subtitle: string;
   price: number;
+  variantPrices?: Record<string, number>;
   stockStatus: StockStatus;
   stockCount: number;
   image: string;

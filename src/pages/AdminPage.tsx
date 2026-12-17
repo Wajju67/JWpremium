@@ -17,7 +17,13 @@ import {
   updateProductFields,
   upsertProduct,
 } from '../lib/firebase';
-import { compressImageFile, formatINR, formatOrderDate, slugify } from '../lib/format';
+import {
+  compressImageFile,
+  formatINR,
+  formatOrderDate,
+  getProductPriceRange,
+  slugify,
+} from '../lib/format';
 import type {
   AdminAccessStatus,
   HeroCategory,
@@ -56,6 +62,7 @@ export const AdminPage: React.FC = () => {
     category: 'jackets' as ProductCategory,
     badge: '',
     price: '499',
+    variantPrices: {} as Record<string, string>,
     stockStatus: 'in_stock' as StockStatus,
     stockCount: '12',
     subtitle: '',
@@ -202,6 +209,7 @@ export const AdminPage: React.FC = () => {
       category: 'jackets',
       badge: '',
       price: '',
+      variantPrices: {},
       stockStatus: 'in_stock',
       stockCount: '12',
       subtitle: '',
@@ -218,12 +226,21 @@ export const AdminPage: React.FC = () => {
   const openEditModal = (item: Product) => {
     setIsNewProduct(false);
     setEditorError('');
+    const initialVariantPrices: Record<string, string> = {};
+    if (item.variantPrices) {
+      Object.entries(item.variantPrices).forEach(([key, val]) => {
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          initialVariantPrices[key] = String(val);
+        }
+      });
+    }
     setEditForm({
       id: item.id,
       name: item.name,
       category: item.category,
       badge: item.badge || '',
       price: String(item.price),
+      variantPrices: initialVariantPrices,
       stockStatus: item.stockStatus,
       stockCount: String(item.stockCount),
       subtitle: item.subtitle || '',
@@ -247,6 +264,21 @@ export const AdminPage: React.FC = () => {
         .split(/[\n,]/)
         .map((s) => s.trim())
         .filter(Boolean);
+      const variants = editForm.variants
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean);
+
+      const variantPrices: Record<string, number> = {};
+      for (const variant of variants) {
+        const raw = editForm.variantPrices[variant];
+        if (raw !== undefined && raw.trim() !== '') {
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            variantPrices[variant] = parsed;
+          }
+        }
+      }
 
       await upsertProduct(
         {
@@ -256,14 +288,12 @@ export const AdminPage: React.FC = () => {
           categoryLabel: editForm.category === 'watches' ? 'Watch' : 'Jacket',
           badge: editForm.badge,
           price: Number(editForm.price),
+          variantPrices,
           stockStatus: editForm.stockStatus,
           stockCount: Number(editForm.stockCount),
           subtitle: editForm.subtitle,
           variantLabel: editForm.variantLabel,
-          variants: editForm.variants
-            .split(',')
-            .map((v) => v.trim())
-            .filter(Boolean),
+          variants,
           image: images[0] || 'images/jw-jacket-1.jpg',
           images,
           description: editForm.description,
@@ -451,36 +481,43 @@ export const AdminPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredInv.map((item) => (
-                  <tr key={item.id}>
-                    <th scope="row">
-                      <div className="admin-item-cell">
-                        <img src={item.image} alt={item.name} width={44} height={58} />
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{item.name}</div>
-                          <div className="product-sub">
-                            {item.categoryLabel}
-                            {item.badge ? ` · ${item.badge}` : ''}
+                {filteredInv.map((item) => {
+                  const range = getProductPriceRange(item);
+                  return (
+                    <tr key={item.id}>
+                      <th scope="row">
+                        <div className="admin-item-cell">
+                          <img src={item.image} alt={item.name} width={44} height={58} />
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{item.name}</div>
+                            <div className="product-sub">
+                              {item.categoryLabel}
+                              {item.badge ? ` · ${item.badge}` : ''}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </th>
-                    <td>
-                      <input
-                        type="number"
-                        className="inline-input"
-                        defaultValue={item.price}
-                        aria-label={`Price for ${item.name}`}
-                        onBlur={(e) => {
-                          const val = Number(e.target.value);
-                          if (Number.isFinite(val) && val !== item.price) {
-                            updateProductFields(item.id, { price: val }).then(() =>
-                              showToast(`Updated ${item.name} price`)
-                            );
-                          }
-                        }}
-                      />
-                    </td>
+                      </th>
+                      <td>
+                        <input
+                          type="number"
+                          className="inline-input"
+                          defaultValue={item.price}
+                          aria-label={`Price for ${item.name}`}
+                          onBlur={(e) => {
+                            const val = Number(e.target.value);
+                            if (Number.isFinite(val) && val !== item.price) {
+                              updateProductFields(item.id, { price: val }).then(() =>
+                                showToast(`Updated ${item.name} price`)
+                              );
+                            }
+                          }}
+                        />
+                        {range.hasRange ? (
+                          <div className="product-sub" style={{ fontSize: '11px', marginTop: '4px' }}>
+                            Sizes: {formatINR(range.min)} – {formatINR(range.max)}
+                          </div>
+                        ) : null}
+                      </td>
                     <td>
                       <select
                         className="inline-select"
@@ -538,7 +575,8 @@ export const AdminPage: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1035,6 +1073,53 @@ export const AdminPage: React.FC = () => {
                 onChange={(e) => setEditForm({ ...editForm, variants: e.target.value })}
                 required
               />
+            </div>
+          </div>
+
+          <div className="size-price-box">
+            <div className="size-price-head">
+              <span className="field-label">
+                Price per Size / Variant (Optional — blank uses base price)
+              </span>
+              <button
+                type="button"
+                className="link-muted"
+                onClick={() => setEditForm((prev) => ({ ...prev, variantPrices: {} }))}
+              >
+                Use base price for all
+              </button>
+            </div>
+            <div className="size-price-grid">
+              {editForm.variants
+                .split(',')
+                .map((v) => v.trim())
+                .filter(Boolean)
+                .map((variant) => {
+                  const inputId = `ed-vp-${slugify(variant) || variant}`;
+                  return (
+                    <div key={variant} className="size-price-row">
+                      <label htmlFor={inputId}>{variant}</label>
+                      <input
+                        id={inputId}
+                        type="number"
+                        min="0"
+                        className="field-input"
+                        placeholder={editForm.price ? `₹${editForm.price}` : 'Base'}
+                        value={editForm.variantPrices[variant] ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditForm((prev) => ({
+                            ...prev,
+                            variantPrices: {
+                              ...prev.variantPrices,
+                              [variant]: val,
+                            },
+                          }));
+                        }}
+                      />
+                    </div>
+                  );
+                })}
             </div>
           </div>
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { formatINR } from '../lib/format';
+import { formatINR, getProductPriceRange, getVariantPrice } from '../lib/format';
 import { NativeDialog } from './NativeDialog';
 
 export const QuickViewDialog: React.FC = () => {
@@ -41,6 +41,9 @@ export const QuickViewDialog: React.FC = () => {
       ? product.stockStatus === 'low_stock' || product.stockCount <= 3
       : false;
 
+  const activePrice = product ? getVariantPrice(product, selectedVariant) : 0;
+  const priceRange = product ? getProductPriceRange(product) : null;
+
   return (
     <NativeDialog
       open={Boolean(product)}
@@ -77,7 +80,7 @@ export const QuickViewDialog: React.FC = () => {
             <h2 className="qv-title">{product.name}</h2>
 
             <div className="qv-price-row">
-              <span className="qv-price">{formatINR(product.price)}</span>
+              <span className="qv-price">{formatINR(activePrice)}</span>
               <span className={`stock-pill ${isOut ? 'is-out' : isLow ? 'is-low' : ''}`}>
                 {isOut
                   ? 'Sold Out'
@@ -93,16 +96,22 @@ export const QuickViewDialog: React.FC = () => {
 
             <span className="field-label">{product.variantLabel}</span>
             <div className="variant-pills" role="group" aria-label={product.variantLabel}>
-              {product.variants.map((variant) => (
-                <button
-                  key={variant}
-                  type="button"
-                  className={`variant-pill ${selectedVariant === variant ? 'is-selected' : ''}`}
-                  onClick={() => setSelectedVariant(variant)}
-                >
-                  {variant}
-                </button>
-              ))}
+              {product.variants.map((variant) => {
+                const vPrice = getVariantPrice(product, variant);
+                return (
+                  <button
+                    key={variant}
+                    type="button"
+                    className={`variant-pill ${selectedVariant === variant ? 'is-selected' : ''}`}
+                    onClick={() => setSelectedVariant(variant)}
+                  >
+                    <span>{variant}</span>
+                    {priceRange?.hasRange ? (
+                      <span className="variant-pill-price">{formatINR(vPrice)}</span>
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="cta-row">
@@ -116,7 +125,7 @@ export const QuickViewDialog: React.FC = () => {
                   setCartOpen(true);
                 }}
               >
-                {isOut ? 'Out of Stock' : `Add to Bag — ${formatINR(product.price)}`}
+                {isOut ? 'Out of Stock' : `Add to Bag — ${formatINR(activePrice)}`}
               </button>
               <button
                 type="button"

@@ -1,3 +1,5 @@
+import type { Product } from '../types';
+
 export function formatINR(amount: number): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -5,6 +7,33 @@ export function formatINR(amount: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(Number(amount || 0));
+}
+
+export function getVariantPrice(product: Product, variant?: string): number {
+  const base = Number(product.price || 0);
+  if (variant && product.variantPrices && Object.prototype.hasOwnProperty.call(product.variantPrices, variant)) {
+    const custom = Number(product.variantPrices[variant]);
+    if (Number.isFinite(custom) && custom >= 0) {
+      return custom;
+    }
+  }
+  return base;
+}
+
+export function getProductPriceRange(product: Product): {
+  min: number;
+  max: number;
+  hasRange: boolean;
+} {
+  const variants = Array.isArray(product.variants) && product.variants.length > 0 ? product.variants : ['Standard'];
+  const prices = variants.map((v) => getVariantPrice(product, v));
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  return {
+    min,
+    max,
+    hasRange: min !== max,
+  };
 }
 
 export function formatOrderDate(millis: number): string {
