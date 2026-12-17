@@ -91,6 +91,12 @@ export interface HeroContent {
   secondaryCtaCategory: HeroCategory;
 }
 
+export interface AnnouncementContent {
+  text: string;
+  backgroundColor: string;
+  textColor: string;
+}
+
 export interface AdminAccessStatus {
   isAdmin: boolean;
   reason: 'ok' | 'not-signed-in' | 'missing-admin-doc' | 'rules-not-published' | 'error';

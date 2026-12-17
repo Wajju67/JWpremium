@@ -10,6 +10,7 @@ export const Header: React.FC = () => {
     displayName,
     photoURL,
     isAdmin,
+    announcement,
     cart,
     wishlist,
     jumpToCategory,
@@ -24,11 +25,20 @@ export const Header: React.FC = () => {
   const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
   const firstName = user ? (displayName || user.displayName || user.email || 'Profile').split(' ')[0] : '';
 
+  const barStyle: React.CSSProperties | undefined =
+    announcement.backgroundColor || announcement.textColor
+      ? {
+          ...(announcement.backgroundColor
+            ? { backgroundColor: announcement.backgroundColor }
+            : {}),
+          ...(announcement.textColor ? { color: announcement.textColor } : {}),
+        }
+      : undefined;
+
   return (
     <>
-      <div className="announcement-bar">
-        Complimentary express shipping on orders over <strong>₹250</strong> · Jackets &amp;
-        Horology
+      <div className="announcement-bar" style={barStyle}>
+        {announcement.text}
       </div>
 
       <header className="site-header">

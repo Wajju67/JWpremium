@@ -1,4 +1,10 @@
-import type { HeroContent, Pairing, Product } from '../types';
+import type { AnnouncementContent, HeroContent, Pairing, Product } from '../types';
+
+export const DEFAULT_ANNOUNCEMENT: AnnouncementContent = {
+  text: 'Complimentary express shipping on orders over ₹250 · Jackets & Horology',
+  backgroundColor: '',
+  textColor: '',
+};
 
 export const DEFAULT_HERO: HeroContent = {
   eyebrow: 'Release 01 · Outerwear & Horology',

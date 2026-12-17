@@ -1,13 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { NativeDialog } from '../components/NativeDialog';
 import { useStore } from '../context/StoreContext';
-import { DEFAULT_HERO, PRESET_IMAGES, STARTER_PRODUCTS } from '../data/starterProducts';
+import {
+  DEFAULT_ANNOUNCEMENT,
+  DEFAULT_HERO,
+  PRESET_IMAGES,
+  STARTER_PRODUCTS,
+} from '../data/starterProducts';
 import {
   deleteProduct,
   formatFirebaseError,
   getAdminAccessStatus,
   logout,
+  resetAnnouncementContent,
   resetHeroContent,
+  saveAnnouncementContent,
   saveHeroContent,
   saveProductOrder,
   seedDefaultProducts,
@@ -26,6 +33,7 @@ import {
 } from '../lib/format';
 import type {
   AdminAccessStatus,
+  AnnouncementContent,
   HeroCategory,
   HeroContent,
   OrderRecord,
@@ -35,10 +43,23 @@ import type {
   StockStatus,
 } from '../types';
 
-type AdminTab = 'inventory' | 'orders' | 'arrange' | 'hero';
+type AdminTab = 'inventory' | 'orders' | 'arrange' | 'hero' | 'announcement';
+
+const ANNOUNCEMENT_PRESETS: ReadonlyArray<{
+  label: string;
+  backgroundColor: string;
+  textColor: string;
+}> = [
+  { label: 'Theme Auto', backgroundColor: '', textColor: '' },
+  { label: 'Charcoal & Ivory', backgroundColor: '#171614', textColor: '#f8f6f1' },
+  { label: 'Atelier Bronze', backgroundColor: '#9a6b42', textColor: '#ffffff' },
+  { label: 'Ivory & Charcoal', backgroundColor: '#efeae1', textColor: '#171614' },
+  { label: 'Forest & Cream', backgroundColor: '#1f3a2e', textColor: '#f6f3ec' },
+  { label: 'Burgundy & Gold', backgroundColor: '#4a1c24', textColor: '#f9e6c4' },
+];
 
 export const AdminPage: React.FC = () => {
-  const { user, authReady, hero, navigate, showToast } = useStore();
+  const { user, authReady, hero, announcement, navigate, showToast } = useStore();
 
   const [access, setAccess] = useState<AdminAccessStatus>({
     isAdmin: false,
@@ -87,9 +108,17 @@ export const AdminPage: React.FC = () => {
   const [heroForm, setHeroForm] = useState<HeroContent>(DEFAULT_HERO);
   const [savingHero, setSavingHero] = useState(false);
 
+  // Announcement Bar Editor state
+  const [annForm, setAnnForm] = useState<AnnouncementContent>(DEFAULT_ANNOUNCEMENT);
+  const [savingAnn, setSavingAnn] = useState(false);
+
   useEffect(() => {
     setHeroForm(hero);
   }, [hero]);
+
+  useEffect(() => {
+    setAnnForm(announcement);
+  }, [announcement]);
 
   const checkAccess = async (uid?: string) => {
     setCheckingAccess(true);
@@ -412,6 +441,7 @@ export const AdminPage: React.FC = () => {
             ['orders', `Orders (${orders.length})`],
             ['arrange', 'Arrange Order'],
             ['hero', 'Hero Banner'],
+            ['announcement', 'Announcement Bar'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -914,6 +944,180 @@ export const AdminPage: React.FC = () => {
                 await resetHeroContent();
                 setHeroForm(DEFAULT_HERO);
                 showToast('Hero reset to default');
+              }}
+            >
+              Reset Default
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {activeTab === 'announcement' ? (
+        <form
+          className="form-grid"
+          style={{ maxWidth: '720px' }}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingAnn(true);
+            try {
+              const saved = await saveAnnouncementContent(annForm);
+              setAnnForm(saved);
+              showToast('Announcement bar updated live!');
+            } catch (err) {
+              showToast(formatFirebaseError(err));
+            } finally {
+              setSavingAnn(false);
+            }
+          }}
+        >
+          <div className="announcement-preview-box">
+            <span className="field-label" style={{ display: 'block', marginBottom: '8px' }}>
+              Live Preview
+            </span>
+            <div
+              className="announcement-bar"
+              style={{
+                borderRadius: 'var(--radius-md)',
+                ...(annForm.backgroundColor ? { backgroundColor: annForm.backgroundColor } : {}),
+                ...(annForm.textColor ? { color: annForm.textColor } : {}),
+              }}
+            >
+              {annForm.text.trim() || DEFAULT_ANNOUNCEMENT.text}
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="ann-text" className="field-label">
+              Announcement Text
+            </label>
+            <input
+              id="ann-text"
+              type="text"
+              className="field-input"
+              maxLength={180}
+              placeholder={DEFAULT_ANNOUNCEMENT.text}
+              value={annForm.text}
+              onChange={(e) => setAnnForm((prev) => ({ ...prev, text: e.target.value }))}
+              required
+            />
+          </div>
+
+          <div className="form-row-2">
+            <div className="field-group">
+              <label htmlFor="ann-bg-picker" className="field-label">
+                Background Color
+              </label>
+              <div className="color-picker-row">
+                <input
+                  id="ann-bg-picker"
+                  type="color"
+                  className="color-swatch-input"
+                  value={annForm.backgroundColor || '#171614'}
+                  onChange={(e) =>
+                    setAnnForm((prev) => ({ ...prev, backgroundColor: e.target.value }))
+                  }
+                  aria-label="Pick announcement background color"
+                />
+                <input
+                  id="ann-bg-hex"
+                  type="text"
+                  className="field-input"
+                  maxLength={7}
+                  placeholder="Theme default"
+                  aria-label="Announcement background hex color"
+                  value={annForm.backgroundColor}
+                  onChange={(e) =>
+                    setAnnForm((prev) => ({ ...prev, backgroundColor: e.target.value }))
+                  }
+                />
+                {annForm.backgroundColor ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setAnnForm((prev) => ({ ...prev, backgroundColor: '' }))}
+                  >
+                    Auto
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="ann-fg-picker" className="field-label">
+                Text Color
+              </label>
+              <div className="color-picker-row">
+                <input
+                  id="ann-fg-picker"
+                  type="color"
+                  className="color-swatch-input"
+                  value={annForm.textColor || '#f8f6f1'}
+                  onChange={(e) => setAnnForm((prev) => ({ ...prev, textColor: e.target.value }))}
+                  aria-label="Pick announcement text color"
+                />
+                <input
+                  id="ann-fg-hex"
+                  type="text"
+                  className="field-input"
+                  maxLength={7}
+                  placeholder="Theme default"
+                  aria-label="Announcement text hex color"
+                  value={annForm.textColor}
+                  onChange={(e) => setAnnForm((prev) => ({ ...prev, textColor: e.target.value }))}
+                />
+                {annForm.textColor ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setAnnForm((prev) => ({ ...prev, textColor: '' }))}
+                  >
+                    Auto
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          <div className="field-group">
+            <span className="field-label" style={{ display: 'block', marginBottom: '6px' }}>
+              Quick Color Presets
+            </span>
+            <div className="announcement-presets">
+              {ANNOUNCEMENT_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className={`chip ${
+                    annForm.backgroundColor === preset.backgroundColor &&
+                    annForm.textColor === preset.textColor
+                      ? 'is-active'
+                      : ''
+                  }`}
+                  onClick={() =>
+                    setAnnForm((prev) => ({
+                      ...prev,
+                      backgroundColor: preset.backgroundColor,
+                      textColor: preset.textColor,
+                    }))
+                  }
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="cta-row">
+            <button type="submit" className="btn btn-primary" disabled={savingAnn}>
+              {savingAnn ? 'Saving...' : 'Save Announcement Bar'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={async () => {
+                await resetAnnouncementContent();
+                setAnnForm(DEFAULT_ANNOUNCEMENT);
+                showToast('Announcement bar reset to default');
               }}
             >
               Reset Default

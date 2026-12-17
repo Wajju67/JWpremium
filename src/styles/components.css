@@ -2002,6 +2002,45 @@
     border-color: #c2410c;
   }
 
+  .segmented-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .segmented-tab {
+    white-space: nowrap;
+  }
+
+  .announcement-preview-box {
+    padding: 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-elevated);
+  }
+
+  .color-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .color-swatch-input {
+    width: 46px;
+    height: 44px;
+    padding: 3px;
+    flex: none;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-canvas);
+    cursor: pointer;
+  }
+
+  .announcement-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   @media (max-width: 1080px) {
     .product-grid {
       grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { DEFAULT_HERO, STARTER_PRODUCTS } from '../data/starterProducts';
+import { DEFAULT_ANNOUNCEMENT, DEFAULT_HERO, STARTER_PRODUCTS } from '../data/starterProducts';
 import {
   ensureUserDoc,
   getAdminAccessStatus,
@@ -10,12 +10,14 @@ import {
   saveUserCart,
   saveUserPhotoURL,
   saveUserWishlist,
+  subscribeAnnouncementContent,
   subscribeAuth,
   subscribeCatalogProducts,
   subscribeHeroContent,
   updateUserDisplayName,
 } from '../lib/firebase';
 import type {
+  AnnouncementContent,
   CartItem,
   ColorSchemePreference,
   HeroContent,
@@ -106,6 +108,7 @@ interface StoreContextValue {
   products: Product[];
   catalogLoaded: boolean;
   hero: HeroContent;
+  announcement: AnnouncementContent;
   cart: CartItem[];
   wishlist: string[];
   activeCategory: 'all' | ProductCategory;
@@ -150,6 +153,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [products, setProducts] = useState<Product[]>(STARTER_PRODUCTS);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [hero, setHero] = useState<HeroContent>(DEFAULT_HERO);
+  const [announcement, setAnnouncement] = useState<AnnouncementContent>(DEFAULT_ANNOUNCEMENT);
 
   const [cart, setCart] = useState<CartItem[]>(() => loadStorage<CartItem[]>(CART_KEY, []));
   const [wishlist, setWishlist] = useState<string[]>(() =>
@@ -339,9 +343,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setHero(remoteHero ? { ...DEFAULT_HERO, ...remoteHero } : DEFAULT_HERO);
     });
 
+    const unsubAnnouncement = subscribeAnnouncementContent((remoteAnn) => {
+      setAnnouncement(remoteAnn ? { ...DEFAULT_ANNOUNCEMENT, ...remoteAnn } : DEFAULT_ANNOUNCEMENT);
+    });
+
     return () => {
       unsubProducts();
       unsubHero();
+      unsubAnnouncement();
     };
   }, []);
 
@@ -563,6 +572,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       products,
       catalogLoaded,
       hero,
+      announcement,
       cart,
       wishlist,
       activeCategory,
@@ -608,6 +618,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       products,
       catalogLoaded,
       hero,
+      announcement,
       cart,
       wishlist,
       activeCategory,

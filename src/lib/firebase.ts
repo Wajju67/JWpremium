@@ -34,6 +34,7 @@ import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebaseConfig';
 import { clampString, sanitizeImageSource } from './format';
 import type {
   AdminAccessStatus,
+  AnnouncementContent,
   CartItem,
   HeroCategory,
   HeroContent,
@@ -828,4 +829,59 @@ export async function saveHeroContent(heroInput: HeroContent): Promise<HeroConte
 export async function resetHeroContent(): Promise<void> {
   const { db: firestore } = requireReady();
   await deleteDoc(doc(firestore, 'siteContent', 'hero'));
+}
+
+function sanitizeHexColor(value: unknown): string {
+  const clean = String(value ?? '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean : '';
+}
+
+export function subscribeAnnouncementContent(
+  onData: (announcement: AnnouncementContent | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const { db: firestore } = requireReady();
+  return onSnapshot(
+    doc(firestore, 'siteContent', 'announcement'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const raw = snap.data() as Partial<AnnouncementContent>;
+      onData({
+        text: clampString(raw.text || '', 180),
+        backgroundColor: sanitizeHexColor(raw.backgroundColor),
+        textColor: sanitizeHexColor(raw.textColor),
+      });
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function saveAnnouncementContent(
+  input: AnnouncementContent
+): Promise<AnnouncementContent> {
+  const { db: firestore } = requireReady();
+  const cleanText = clampString(input.text || '', 180);
+  if (!cleanText) {
+    throw new Error('Announcement text cannot be empty.');
+  }
+  const payload: AnnouncementContent = {
+    text: cleanText,
+    backgroundColor: sanitizeHexColor(input.backgroundColor),
+    textColor: sanitizeHexColor(input.textColor),
+  };
+  await setDoc(doc(firestore, 'siteContent', 'announcement'), {
+    ...payload,
+    updatedAt: serverTimestamp(),
+  });
+  return payload;
+}
+
+export async function resetAnnouncementContent(): Promise<void> {
+  const { db: firestore } = requireReady();
+  await deleteDoc(doc(firestore, 'siteContent', 'announcement'));
 }

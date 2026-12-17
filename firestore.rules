@@ -70,21 +70,32 @@ rules_version = '2';
 //   are immutable and deletes are strictly denied.
 //
 // Collection: siteContent
-// Document ID: hero (singleton document for storefront hero section)
-// Fields:
-//   - eyebrow: string (required, 0..80 chars)
-//   - titleLine1: string (required, 1..100 chars)
-//   - titleLine2: string (required, 0..100 chars)
-//   - subtitle: string (required, 0..400 chars)
-//   - image: string (required, 1..260000 chars; relative path, HTTPS URL, or base64 image data URI)
-//   - imageAlt: string (required, 0..250 chars)
-//   - primaryCtaLabel: string (required, 1..50 chars)
-//   - primaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
-//   - secondaryCtaLabel: string (required, 0..50 chars)
-//   - secondaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
-//   - updatedAt: timestamp (required)
+// Document ID: hero | announcement (singleton documents for storefront content)
+//
+//   Document ID: hero (storefront hero section)
+//   Fields:
+//     - eyebrow: string (required, 0..80 chars)
+//     - titleLine1: string (required, 1..100 chars)
+//     - titleLine2: string (required, 0..100 chars)
+//     - subtitle: string (required, 0..400 chars)
+//     - image: string (required, 1..260000 chars; relative path, HTTPS URL, or base64 image data URI)
+//     - imageAlt: string (required, 0..250 chars)
+//     - primaryCtaLabel: string (required, 1..50 chars)
+//     - primaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
+//     - secondaryCtaLabel: string (required, 0..50 chars)
+//     - secondaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
+//     - updatedAt: timestamp (required)
+//
+//   Document ID: announcement (storefront top announcement bar)
+//   Fields:
+//     - text: string (required, 1..180 chars)
+//     - backgroundColor: string (required, empty "" or #RRGGBB hex color)
+//     - textColor: string (required, empty "" or #RRGGBB hex color)
+//     - updatedAt: timestamp (required)
+//
 //   Note: Publicly readable for storefront display; create, update, and delete
-//   are restricted exclusively to verified admins on the `hero` document.
+//   are restricted exclusively to verified admins on the `hero` and
+//   `announcement` documents.
 //
 // ============================================================================
 
@@ -375,6 +386,28 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    // Validate empty string or #RRGGBB hex color string
+    function isValidHexOrEmpty(val) {
+      return val is string &&
+             (val.size() == 0 || val.matches('^#[0-9a-fA-F]{6}$'));
+    }
+
+    // Validate storefront announcement bar content schema, types, and bounds
+    function isValidAnnouncementContent(data) {
+      let allowedFields = [
+        'text',
+        'backgroundColor',
+        'textColor',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             isValidString(data.text, 1, 180) &&
+             isValidHexOrEmpty(data.backgroundColor) &&
+             isValidHexOrEmpty(data.textColor) &&
+             data.updatedAt is timestamp;
+    }
+
     // ========================================================================
     // Collection Rules
     // ========================================================================
@@ -435,16 +468,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Public storefront site content (e.g., siteContent/hero)
-    // Readable by all visitors; create, update, and delete restricted to verified admins on 'hero'.
+    // Public storefront site content (siteContent/hero, siteContent/announcement)
+    // Readable by all visitors; create, update, and delete restricted to verified admins on 'hero' and 'announcement'.
     match /siteContent/{docId} {
       allow read: if true;
 
       allow create, update: if isAdmin() &&
-                               docId == 'hero' &&
-                               isValidHeroContent(request.resource.data);
+                               ((docId == 'hero' && isValidHeroContent(request.resource.data)) ||
+                                (docId == 'announcement' && isValidAnnouncementContent(request.resource.data)));
 
-      allow delete: if isAdmin() && docId == 'hero';
+      allow delete: if isAdmin() && (docId == 'hero' || docId == 'announcement');
     }
 
     // ========================================================================
