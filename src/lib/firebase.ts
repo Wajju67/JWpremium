@@ -907,6 +907,7 @@ export function subscribeAnnouncementContent(
         text: clampString(raw.text || '', 180),
         backgroundColor: sanitizeHexColor(raw.backgroundColor),
         textColor: sanitizeHexColor(raw.textColor),
+        visible: raw.visible !== false,
       });
     },
     (err) => {
@@ -919,14 +920,17 @@ export async function saveAnnouncementContent(
   input: AnnouncementContent
 ): Promise<AnnouncementContent> {
   const { db: firestore } = requireReady();
-  const cleanText = clampString(input.text || '', 180);
-  if (!cleanText) {
+  const cleanText =
+    clampString(input.text || '', 180) ||
+    'Complimentary express shipping on orders over ₹250 · Jackets & Horology';
+  if (input.visible !== false && !clampString(input.text || '', 180)) {
     throw new Error('Announcement text cannot be empty.');
   }
   const payload: AnnouncementContent = {
     text: cleanText,
     backgroundColor: sanitizeHexColor(input.backgroundColor),
     textColor: sanitizeHexColor(input.textColor),
+    visible: input.visible !== false,
   };
   await setDoc(doc(firestore, 'siteContent', 'announcement'), {
     ...payload,

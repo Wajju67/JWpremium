@@ -4,6 +4,7 @@ export const DEFAULT_ANNOUNCEMENT: AnnouncementContent = {
   text: 'Complimentary express shipping on orders over ₹250 · Jackets & Horology',
   backgroundColor: '',
   textColor: '',
+  visible: true,
 };
 
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [

@@ -101,6 +101,7 @@ export interface AnnouncementContent {
   text: string;
   backgroundColor: string;
   textColor: string;
+  visible: boolean;
 }
 
 export interface AdminAccessStatus {

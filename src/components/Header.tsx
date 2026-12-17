@@ -36,15 +36,19 @@ export const Header: React.FC = () => {
         }
       : undefined;
 
+  const showBar = !announcementReady || announcement.visible !== false;
+
   return (
     <>
-      <div
-        className={`announcement-bar ${announcementReady ? '' : 'is-pending'}`}
-        style={barStyle}
-        aria-hidden={!announcementReady}
-      >
-        {announcementReady ? announcement.text : '\u00A0'}
-      </div>
+      {showBar ? (
+        <div
+          className={`announcement-bar ${announcementReady ? '' : 'is-pending'}`}
+          style={barStyle}
+          aria-hidden={!announcementReady}
+        >
+          {announcementReady ? announcement.text : '\u00A0'}
+        </div>
+      ) : null}
 
       <header className="site-header">
         <div className="container header-inner">

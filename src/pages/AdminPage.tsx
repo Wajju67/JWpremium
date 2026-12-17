@@ -1215,14 +1215,52 @@ export const AdminPage: React.FC = () => {
             }
           }}
         >
+          <div
+            className="announcement-preview-box"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+            }}
+          >
+            <div>
+              <span className="field-label" style={{ display: 'block', marginBottom: '4px' }}>
+                Visibility
+              </span>
+              <label className="checkbox-inline" htmlFor="ann-visible">
+                <input
+                  id="ann-visible"
+                  type="checkbox"
+                  checked={annForm.visible}
+                  onChange={(e) =>
+                    setAnnForm((prev) => ({ ...prev, visible: e.target.checked }))
+                  }
+                />
+                <span>
+                  {annForm.visible ? 'Shown on storefront' : 'Hidden from storefront'}
+                </span>
+              </label>
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => setAnnForm((prev) => ({ ...prev, visible: !prev.visible }))}
+            >
+              {annForm.visible ? 'Hide Bar' : 'Show Bar'}
+            </button>
+          </div>
+
           <div className="announcement-preview-box">
             <span className="field-label" style={{ display: 'block', marginBottom: '8px' }}>
-              Live Preview
+              Live Preview {annForm.visible ? '' : '(Hidden on Storefront)'}
             </span>
             <div
               className="announcement-bar"
               style={{
                 borderRadius: 'var(--radius-md)',
+                opacity: annForm.visible ? 1 : 0.45,
                 ...(annForm.backgroundColor ? { backgroundColor: annForm.backgroundColor } : {}),
                 ...(annForm.textColor ? { color: annForm.textColor } : {}),
               }}

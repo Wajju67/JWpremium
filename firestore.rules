@@ -93,6 +93,7 @@ rules_version = '2';
 //     - text: string (required, 1..180 chars)
 //     - backgroundColor: string (required, empty "" or #RRGGBB hex color)
 //     - textColor: string (required, empty "" or #RRGGBB hex color)
+//     - visible: bool (optional, whether announcement bar is shown on storefront)
 //     - updatedAt: timestamp (required)
 //
 //   Note: Publicly readable for storefront display; create, update, and delete
@@ -417,17 +418,25 @@ service cloud.firestore {
 
     // Validate storefront announcement bar content schema, types, and bounds
     function isValidAnnouncementContent(data) {
-      let allowedFields = [
+      let requiredFields = [
         'text',
         'backgroundColor',
         'textColor',
         'updatedAt'
       ];
+      let allowedFields = [
+        'text',
+        'backgroundColor',
+        'textColor',
+        'visible',
+        'updatedAt'
+      ];
       return hasOnlyAllowedFields(data, allowedFields) &&
-             hasRequiredFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
              isValidString(data.text, 1, 180) &&
              isValidHexOrEmpty(data.backgroundColor) &&
              isValidHexOrEmpty(data.textColor) &&
+             (!('visible' in data) || data.visible is bool) &&
              data.updatedAt is timestamp;
     }
 
