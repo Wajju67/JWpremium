@@ -10,6 +10,8 @@ rules_version = '2';
 //   - Provisioned exclusively via Firebase Console or Admin SDK.
 //   - Client create/update/delete are strictly denied.
 //   - Authenticated users may `get` only their own admins/{uid} doc.
+//   - Admin privileges (`isAdmin()`) additionally require `email_verified == true`
+//     on the Firebase Auth token for all admin writes and admin reads.
 //
 // Collection: products
 // Document ID: {productId}
@@ -21,15 +23,15 @@ rules_version = '2';
 //   - name: string (required, 1..120 chars)
 //   - subtitle: string (required, 0..180 chars)
 //   - price: number (int or float, required, 0..10000000)
-//   - variantPrices: map (optional, 0..20 entries mapping variant label to price)
+//   - variantPrices: map (optional, 0..20 entries mapping 1..60 char variant key to 0..10000000 price)
 //   - stockStatus: string (required, 'in_stock' | 'low_stock' | 'out_of_stock')
 //   - stockCount: int (required, 0..100000)
-//   - image: string (required, 1..150000 chars; relative path, HTTPS URL, or base64 image data URI)
-//   - images: list (optional, 1..10 items)
-//   - variants: list (required, 1..20 items)
+//   - image: string (required, 1..150000 chars; safe relative images/ path, HTTPS URL, or raster base64 data URI)
+//   - images: list (optional, 1..10 items; each validated with isValidImageValue(..., 150000))
+//   - variants: list (required, 1..20 items; each 1..60 chars)
 //   - variantLabel: string (required, 1..60 chars)
 //   - description: string (required, 0..1500 chars)
-//   - highlights: list (required, 0..15 items)
+//   - highlights: list (required, 0..15 items; each 1..200 chars)
 //   - sortOrder: int (required, 0..100000)
 //   - createdAt: timestamp (required, immutable after creation)
 //   - updatedAt: timestamp (required)
@@ -46,10 +48,10 @@ rules_version = '2';
 //   - uid: string (required, immutable, must equal {userId})
 //   - displayName: string (required, <= 120 chars)
 //   - email: string (required, <= 200 chars, valid email format if non-empty)
-//   - photoURL: string (optional, 0..150000 chars; empty string, relative path, HTTPS URL, or base64 image data URI)
-//   - cart: list (required, <= 50 items)
-//   - wishlist: list (required, <= 100 items)
-//   - addresses: list (optional, 0..10 address maps; expected shape: { id, label, fullName, phone, street, city, state, postalCode, isDefault })
+//   - photoURL: string (optional, 0..150000 chars; empty string, safe relative images/ path, HTTPS URL, or raster base64 data URI)
+//   - cart: list (required, <= 50 items; indices 0..19 + tail validated as { id, variant, qty })
+//   - wishlist: list (required, <= 100 items; indices 0..19 + tail validated as 1..80 char IDs)
+//   - addresses: list (optional, 0..10 address maps; all indices 0..9 validated as { id, label, fullName, phone, street, city, state, postalCode, isDefault })
 //   - createdAt: timestamp (required, immutable after creation)
 //   - updatedAt: timestamp (required)
 //
@@ -66,14 +68,16 @@ rules_version = '2';
 //       - city: string (required, 1..100 chars)
 //       - state: string (required, 1..100 chars)
 //       - postalCode: string (required, 1..20 chars)
-//   - items: list (required, 1..50 items)
-//   - subtotal: number (int or float, required, > 0)
+//   - items: list (required, 1..50 items; all indices 0..49 validated as { id, name, variant, qty, unitPrice })
+//   - subtotal: number (int or float, required, > 0 && <= 100000000)
 //   - currency: string (required, must equal 'INR')
 //   - status: string (required, must equal 'placed' on create; verified admins may update to 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled')
 //   - createdAt: timestamp (required, immutable)
 //   Note: Customers may read and create only their own orders. Verified admins
 //   may read all orders and update only the `status` field; all other fields
 //   are immutable and deletes are strictly denied.
+//   Security Note: Authoritative server-side price, stock, bundle-discount, and
+//   payment verification requires a Cloud Function (Admin SDK) beyond client-only Firestore.
 //
 // Collection: siteContent
 // Document ID: hero | announcement (singleton documents for storefront content)
@@ -84,13 +88,13 @@ rules_version = '2';
 //     - titleLine1: string (required, 1..100 chars)
 //     - titleLine2: string (required, 0..100 chars)
 //     - subtitle: string (required, 0..400 chars)
-//     - image: string (required, 1..260000 chars; relative path, HTTPS URL, or base64 image data URI)
+//     - image: string (required, 1..260000 chars; safe relative images/ path, HTTPS URL, or raster base64 data URI)
 //     - imageAlt: string (required, 0..250 chars)
 //     - primaryCtaLabel: string (required, 1..50 chars)
 //     - primaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
 //     - secondaryCtaLabel: string (required, 0..50 chars)
 //     - secondaryCtaCategory: string (required, 'all' | 'jackets' | 'watches')
-//     - banners: list (optional, 1..8 hero banner slide map objects)
+//     - banners: list (optional, 1..8 hero banner slide map objects; all indices 0..7 validated)
 //     - autoRotateSeconds: int (optional, 0..30)
 //     - updatedAt: timestamp (required)
 //
@@ -125,9 +129,10 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // Check if the authenticated user has a provisioned admin document
+    // Check if the authenticated user has a verified email and a provisioned admin document
     function isAdmin() {
       return isAuthenticated() &&
+             request.auth.token.email_verified == true &&
              exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
@@ -164,18 +169,137 @@ service cloud.firestore {
              listVal.size() <= maxSize;
     }
 
-    // Validate image value (relative path, HTTPS URL, or compressed base64 image data URI)
+    // Validate image value: allow ONLY case-insensitive raster base64 data URIs,
+    // clean HTTPS URLs, or safe relative asset paths under images/ without traversal.
     function isValidImageValue(val, maxLen) {
       return val is string &&
              val.size() >= 1 &&
              val.size() <= maxLen &&
-             (!val.matches('(?is)^\\s*data:.*') ||
-              val.matches('(?i)^data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$'));
+             (val.matches('(?i)^data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$') ||
+              val.matches('(?i)^https://[^\\s<>"\'`]+$') ||
+              (val.matches('^/?images/[A-Za-z0-9._/-]+$') && !val.matches('.*\\.\\..*')));
     }
 
     // ========================================================================
     // Domain Validators (Used in BOTH create and update where applicable)
     // ========================================================================
+
+    // Validate saved address object inside users/{userId}.addresses
+    // (Omitting redundant hasAll since every key is type-checked via dot access after hasOnly)
+    function isValidSavedAddress(addr) {
+      return addr is map &&
+             addr.keys().hasOnly([
+               'id',
+               'label',
+               'fullName',
+               'phone',
+               'street',
+               'city',
+               'state',
+               'postalCode',
+               'isDefault'
+             ]) &&
+             isValidString(addr.id, 1, 60) &&
+             isValidString(addr.label, 1, 40) &&
+             isValidString(addr.fullName, 0, 120) &&
+             isValidString(addr.phone, 0, 30) &&
+             isValidString(addr.street, 1, 250) &&
+             isValidString(addr.city, 0, 100) &&
+             isValidString(addr.state, 0, 100) &&
+             isValidString(addr.postalCode, 0, 20) &&
+             addr.isDefault is bool;
+    }
+
+    // Validate all saved addresses (0..10 items across indices 0..9)
+    function isValidSavedAddresses(addrs) {
+      let len = addrs.size();
+      return len == 0 ||
+             (isValidSavedAddress(addrs[0]) &&
+              (len <= 1 || isValidSavedAddress(addrs[1])) &&
+              (len <= 2 || isValidSavedAddress(addrs[2])) &&
+              (len <= 3 || isValidSavedAddress(addrs[3])) &&
+              (len <= 4 || isValidSavedAddress(addrs[4])) &&
+              (len <= 5 || isValidSavedAddress(addrs[5])) &&
+              (len <= 6 || isValidSavedAddress(addrs[6])) &&
+              (len <= 7 || isValidSavedAddress(addrs[7])) &&
+              (len <= 8 || isValidSavedAddress(addrs[8])) &&
+              (len <= 9 || isValidSavedAddress(addrs[9])));
+    }
+
+    // Validate cart item object inside users/{userId}.cart
+    function isValidCartItem(item) {
+      return item is map &&
+             item.keys().hasOnly(['id', 'variant', 'qty']) &&
+             isValidString(item.id, 1, 80) &&
+             isValidString(item.variant, 1, 60) &&
+             item.qty is int &&
+             item.qty >= 1 &&
+             item.qty <= 99;
+    }
+
+    function isValidCartItems10To19(cart, len) {
+      return isValidCartItem(cart[10]) &&
+             (len <= 11 || isValidCartItem(cart[11])) &&
+             (len <= 12 || isValidCartItem(cart[12])) &&
+             (len <= 13 || isValidCartItem(cart[13])) &&
+             (len <= 14 || isValidCartItem(cart[14])) &&
+             (len <= 15 || isValidCartItem(cart[15])) &&
+             (len <= 16 || isValidCartItem(cart[16])) &&
+             (len <= 17 || isValidCartItem(cart[17])) &&
+             (len <= 18 || isValidCartItem(cart[18])) &&
+             (len <= 19 || isValidCartItem(cart[19]));
+    }
+
+    // Validate cart items across indices 0..19 + tail element to stay well below
+    // Firestore's 1,000-expression runtime evaluation limit
+    function isValidCartItems(cart) {
+      let len = cart.size();
+      return len == 0 ||
+             (isValidCartItem(cart[0]) &&
+              (len <= 1 || isValidCartItem(cart[1])) &&
+              (len <= 2 || isValidCartItem(cart[2])) &&
+              (len <= 3 || isValidCartItem(cart[3])) &&
+              (len <= 4 || isValidCartItem(cart[4])) &&
+              (len <= 5 || isValidCartItem(cart[5])) &&
+              (len <= 6 || isValidCartItem(cart[6])) &&
+              (len <= 7 || isValidCartItem(cart[7])) &&
+              (len <= 8 || isValidCartItem(cart[8])) &&
+              (len <= 9 || isValidCartItem(cart[9])) &&
+              (len <= 10 || isValidCartItems10To19(cart, len)) &&
+              (len <= 20 || isValidCartItem(cart[len - 1])));
+    }
+
+    function isValidWishlistItems10To19(wishlist, len) {
+      return isValidString(wishlist[10], 1, 80) &&
+             (len <= 11 || isValidString(wishlist[11], 1, 80)) &&
+             (len <= 12 || isValidString(wishlist[12], 1, 80)) &&
+             (len <= 13 || isValidString(wishlist[13], 1, 80)) &&
+             (len <= 14 || isValidString(wishlist[14], 1, 80)) &&
+             (len <= 15 || isValidString(wishlist[15], 1, 80)) &&
+             (len <= 16 || isValidString(wishlist[16], 1, 80)) &&
+             (len <= 17 || isValidString(wishlist[17], 1, 80)) &&
+             (len <= 18 || isValidString(wishlist[18], 1, 80)) &&
+             (len <= 19 || isValidString(wishlist[19], 1, 80));
+    }
+
+    // Validate wishlist IDs across indices 0..19 + tail element to stay well below
+    // Firestore's 1,000-expression runtime evaluation limit
+    function isValidWishlistItems(wishlist) {
+      let len = wishlist.size();
+      return len == 0 ||
+             (isValidString(wishlist[0], 1, 80) &&
+              (len <= 1 || isValidString(wishlist[1], 1, 80)) &&
+              (len <= 2 || isValidString(wishlist[2], 1, 80)) &&
+              (len <= 3 || isValidString(wishlist[3], 1, 80)) &&
+              (len <= 4 || isValidString(wishlist[4], 1, 80)) &&
+              (len <= 5 || isValidString(wishlist[5], 1, 80)) &&
+              (len <= 6 || isValidString(wishlist[6], 1, 80)) &&
+              (len <= 7 || isValidString(wishlist[7], 1, 80)) &&
+              (len <= 8 || isValidString(wishlist[8], 1, 80)) &&
+              (len <= 9 || isValidString(wishlist[9], 1, 80)) &&
+              (len <= 10 || isValidWishlistItems10To19(wishlist, len)) &&
+              (len <= 20 || isValidString(wishlist[len - 1], 1, 80)));
+    }
 
     // Validate user profile, cart, wishlist, and optional photoURL / addresses document schema & bounds
     function isValidUser(data, userId) {
@@ -210,10 +334,11 @@ service cloud.firestore {
               (data.photoURL is string &&
                (data.photoURL.size() == 0 || isValidImageValue(data.photoURL, 150000)))) &&
              isValidList(data.cart, 0, 50) &&
+             isValidCartItems(data.cart) &&
              isValidList(data.wishlist, 0, 100) &&
+             isValidWishlistItems(data.wishlist) &&
              (!('addresses' in data) ||
-              (isValidList(data.addresses, 0, 10) &&
-               (data.addresses.size() == 0 || data.addresses[0] is map))) &&
+              (isValidList(data.addresses, 0, 10) && isValidSavedAddresses(data.addresses))) &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp;
     }
@@ -230,7 +355,6 @@ service cloud.firestore {
       ];
       return addr is map &&
              addr.keys().hasOnly(allowedKeys) &&
-             addr.keys().hasAll(allowedKeys) &&
              isValidString(addr.fullName, 1, 120) &&
              isValidString(addr.phone, 1, 30) &&
              isValidString(addr.street, 1, 250) &&
@@ -239,7 +363,99 @@ service cloud.firestore {
              isValidString(addr.postalCode, 1, 20);
     }
 
-    // Validate order creation payload schema, business rules, and bounds
+    // Validate order line item schema, types, and bounds
+    function isValidOrderItem(item) {
+      return item is map &&
+             item.keys().hasOnly(['id', 'name', 'variant', 'qty', 'unitPrice']) &&
+             isValidString(item.id, 1, 80) &&
+             isValidString(item.name, 1, 120) &&
+             isValidString(item.variant, 1, 60) &&
+             item.qty is int &&
+             item.qty >= 1 &&
+             item.qty <= 99 &&
+             (item.unitPrice is int || item.unitPrice is float) &&
+             item.unitPrice >= 0 &&
+             item.unitPrice <= 10000000;
+    }
+
+    function isValidOrderItems0To9(items, len) {
+      return isValidOrderItem(items[0]) &&
+             (len <= 1 || isValidOrderItem(items[1])) &&
+             (len <= 2 || isValidOrderItem(items[2])) &&
+             (len <= 3 || isValidOrderItem(items[3])) &&
+             (len <= 4 || isValidOrderItem(items[4])) &&
+             (len <= 5 || isValidOrderItem(items[5])) &&
+             (len <= 6 || isValidOrderItem(items[6])) &&
+             (len <= 7 || isValidOrderItem(items[7])) &&
+             (len <= 8 || isValidOrderItem(items[8])) &&
+             (len <= 9 || isValidOrderItem(items[9]));
+    }
+
+    function isValidOrderItems10To19(items, len) {
+      return isValidOrderItem(items[10]) &&
+             (len <= 11 || isValidOrderItem(items[11])) &&
+             (len <= 12 || isValidOrderItem(items[12])) &&
+             (len <= 13 || isValidOrderItem(items[13])) &&
+             (len <= 14 || isValidOrderItem(items[14])) &&
+             (len <= 15 || isValidOrderItem(items[15])) &&
+             (len <= 16 || isValidOrderItem(items[16])) &&
+             (len <= 17 || isValidOrderItem(items[17])) &&
+             (len <= 18 || isValidOrderItem(items[18])) &&
+             (len <= 19 || isValidOrderItem(items[19]));
+    }
+
+    function isValidOrderItems20To29(items, len) {
+      return isValidOrderItem(items[20]) &&
+             (len <= 21 || isValidOrderItem(items[21])) &&
+             (len <= 22 || isValidOrderItem(items[22])) &&
+             (len <= 23 || isValidOrderItem(items[23])) &&
+             (len <= 24 || isValidOrderItem(items[24])) &&
+             (len <= 25 || isValidOrderItem(items[25])) &&
+             (len <= 26 || isValidOrderItem(items[26])) &&
+             (len <= 27 || isValidOrderItem(items[27])) &&
+             (len <= 28 || isValidOrderItem(items[28])) &&
+             (len <= 29 || isValidOrderItem(items[29]));
+    }
+
+    function isValidOrderItems30To39(items, len) {
+      return isValidOrderItem(items[30]) &&
+             (len <= 31 || isValidOrderItem(items[31])) &&
+             (len <= 32 || isValidOrderItem(items[32])) &&
+             (len <= 33 || isValidOrderItem(items[33])) &&
+             (len <= 34 || isValidOrderItem(items[34])) &&
+             (len <= 35 || isValidOrderItem(items[35])) &&
+             (len <= 36 || isValidOrderItem(items[36])) &&
+             (len <= 37 || isValidOrderItem(items[37])) &&
+             (len <= 38 || isValidOrderItem(items[38])) &&
+             (len <= 39 || isValidOrderItem(items[39]));
+    }
+
+    function isValidOrderItems40To49(items, len) {
+      return isValidOrderItem(items[40]) &&
+             (len <= 41 || isValidOrderItem(items[41])) &&
+             (len <= 42 || isValidOrderItem(items[42])) &&
+             (len <= 43 || isValidOrderItem(items[43])) &&
+             (len <= 44 || isValidOrderItem(items[44])) &&
+             (len <= 45 || isValidOrderItem(items[45])) &&
+             (len <= 46 || isValidOrderItem(items[46])) &&
+             (len <= 47 || isValidOrderItem(items[47])) &&
+             (len <= 48 || isValidOrderItem(items[48])) &&
+             (len <= 49 || isValidOrderItem(items[49]));
+    }
+
+    // Validate all items in data.items (1..50 items across indices 0..49)
+    function isValidOrderItems(items) {
+      let len = items.size();
+      return isValidOrderItems0To9(items, len) &&
+             (len <= 10 || isValidOrderItems10To19(items, len)) &&
+             (len <= 20 || isValidOrderItems20To29(items, len)) &&
+             (len <= 30 || isValidOrderItems30To39(items, len)) &&
+             (len <= 40 || isValidOrderItems40To49(items, len));
+    }
+
+    // Validate order creation payload schema, business rules, and bounds.
+    // Note: Authoritative server-side price, stock, bundle-discount, and payment
+    // verification requires a Cloud Function (Admin SDK) beyond client-only Firestore.
     function isValidOrder(data) {
       let allowedFields = [
         'userId',
@@ -261,8 +477,10 @@ service cloud.firestore {
              isValidEmail(data.customerEmail) &&
              isValidShippingAddress(data.shippingAddress) &&
              isValidList(data.items, 1, 50) &&
+             isValidOrderItems(data.items) &&
              (data.subtotal is int || data.subtotal is float) &&
              data.subtotal > 0 &&
+             data.subtotal <= 100000000 &&
              data.currency is string &&
              data.currency == 'INR' &&
              data.status is string &&
@@ -286,6 +504,118 @@ service cloud.firestore {
              areImmutableFieldsUnchanged(immutableFields) &&
              request.resource.data.status is string &&
              request.resource.data.status in ['placed', 'processing', 'shipped', 'delivered', 'cancelled'];
+    }
+
+    function isValidVariantPriceValue(v) {
+      return (v is int || v is float) && v >= 0 && v <= 10000000;
+    }
+
+    function isValidVariantPriceEntries0To9(vpKeys, vpVals, len) {
+      return isValidString(vpKeys[0], 1, 60) && isValidVariantPriceValue(vpVals[0]) &&
+             (len <= 1 || (isValidString(vpKeys[1], 1, 60) && isValidVariantPriceValue(vpVals[1]))) &&
+             (len <= 2 || (isValidString(vpKeys[2], 1, 60) && isValidVariantPriceValue(vpVals[2]))) &&
+             (len <= 3 || (isValidString(vpKeys[3], 1, 60) && isValidVariantPriceValue(vpVals[3]))) &&
+             (len <= 4 || (isValidString(vpKeys[4], 1, 60) && isValidVariantPriceValue(vpVals[4]))) &&
+             (len <= 5 || (isValidString(vpKeys[5], 1, 60) && isValidVariantPriceValue(vpVals[5]))) &&
+             (len <= 6 || (isValidString(vpKeys[6], 1, 60) && isValidVariantPriceValue(vpVals[6]))) &&
+             (len <= 7 || (isValidString(vpKeys[7], 1, 60) && isValidVariantPriceValue(vpVals[7]))) &&
+             (len <= 8 || (isValidString(vpKeys[8], 1, 60) && isValidVariantPriceValue(vpVals[8]))) &&
+             (len <= 9 || (isValidString(vpKeys[9], 1, 60) && isValidVariantPriceValue(vpVals[9])));
+    }
+
+    function isValidVariantPriceEntries10To19(vpKeys, vpVals, len) {
+      return isValidString(vpKeys[10], 1, 60) && isValidVariantPriceValue(vpVals[10]) &&
+             (len <= 11 || (isValidString(vpKeys[11], 1, 60) && isValidVariantPriceValue(vpVals[11]))) &&
+             (len <= 12 || (isValidString(vpKeys[12], 1, 60) && isValidVariantPriceValue(vpVals[12]))) &&
+             (len <= 13 || (isValidString(vpKeys[13], 1, 60) && isValidVariantPriceValue(vpVals[13]))) &&
+             (len <= 14 || (isValidString(vpKeys[14], 1, 60) && isValidVariantPriceValue(vpVals[14]))) &&
+             (len <= 15 || (isValidString(vpKeys[15], 1, 60) && isValidVariantPriceValue(vpVals[15]))) &&
+             (len <= 16 || (isValidString(vpKeys[16], 1, 60) && isValidVariantPriceValue(vpVals[16]))) &&
+             (len <= 17 || (isValidString(vpKeys[17], 1, 60) && isValidVariantPriceValue(vpVals[17]))) &&
+             (len <= 18 || (isValidString(vpKeys[18], 1, 60) && isValidVariantPriceValue(vpVals[18]))) &&
+             (len <= 19 || (isValidString(vpKeys[19], 1, 60) && isValidVariantPriceValue(vpVals[19])));
+    }
+
+    function isValidVariantPriceEntries(vpKeys, vpVals, len) {
+      return isValidVariantPriceEntries0To9(vpKeys, vpVals, len) &&
+             (len <= 10 || isValidVariantPriceEntries10To19(vpKeys, vpVals, len));
+    }
+
+    // Validate product variantPrices map (0..20 entries across indices 0..19)
+    function isValidVariantPrices(vp) {
+      return vp is map &&
+             vp.size() <= 20 &&
+             (vp.size() == 0 ||
+              isValidVariantPriceEntries(vp.keys(), vp.values(), vp.size()));
+    }
+
+    // Validate product images list (1..10 items across indices 0..9)
+    function isValidProductImages(imgs) {
+      let len = imgs.size();
+      return isValidImageValue(imgs[0], 150000) &&
+             (len <= 1 || isValidImageValue(imgs[1], 150000)) &&
+             (len <= 2 || isValidImageValue(imgs[2], 150000)) &&
+             (len <= 3 || isValidImageValue(imgs[3], 150000)) &&
+             (len <= 4 || isValidImageValue(imgs[4], 150000)) &&
+             (len <= 5 || isValidImageValue(imgs[5], 150000)) &&
+             (len <= 6 || isValidImageValue(imgs[6], 150000)) &&
+             (len <= 7 || isValidImageValue(imgs[7], 150000)) &&
+             (len <= 8 || isValidImageValue(imgs[8], 150000)) &&
+             (len <= 9 || isValidImageValue(imgs[9], 150000));
+    }
+
+    function isValidProductVariants10To19(vars, len) {
+      return isValidString(vars[10], 1, 60) &&
+             (len <= 11 || isValidString(vars[11], 1, 60)) &&
+             (len <= 12 || isValidString(vars[12], 1, 60)) &&
+             (len <= 13 || isValidString(vars[13], 1, 60)) &&
+             (len <= 14 || isValidString(vars[14], 1, 60)) &&
+             (len <= 15 || isValidString(vars[15], 1, 60)) &&
+             (len <= 16 || isValidString(vars[16], 1, 60)) &&
+             (len <= 17 || isValidString(vars[17], 1, 60)) &&
+             (len <= 18 || isValidString(vars[18], 1, 60)) &&
+             (len <= 19 || isValidString(vars[19], 1, 60));
+    }
+
+    // Validate product variants list (1..20 items across indices 0..19)
+    function isValidProductVariants(vars) {
+      let len = vars.size();
+      return isValidString(vars[0], 1, 60) &&
+             (len <= 1 || isValidString(vars[1], 1, 60)) &&
+             (len <= 2 || isValidString(vars[2], 1, 60)) &&
+             (len <= 3 || isValidString(vars[3], 1, 60)) &&
+             (len <= 4 || isValidString(vars[4], 1, 60)) &&
+             (len <= 5 || isValidString(vars[5], 1, 60)) &&
+             (len <= 6 || isValidString(vars[6], 1, 60)) &&
+             (len <= 7 || isValidString(vars[7], 1, 60)) &&
+             (len <= 8 || isValidString(vars[8], 1, 60)) &&
+             (len <= 9 || isValidString(vars[9], 1, 60)) &&
+             (len <= 10 || isValidProductVariants10To19(vars, len));
+    }
+
+    function isValidProductHighlights10To14(hls, len) {
+      return isValidString(hls[10], 1, 200) &&
+             (len <= 11 || isValidString(hls[11], 1, 200)) &&
+             (len <= 12 || isValidString(hls[12], 1, 200)) &&
+             (len <= 13 || isValidString(hls[13], 1, 200)) &&
+             (len <= 14 || isValidString(hls[14], 1, 200));
+    }
+
+    // Validate product highlights list (0..15 items across indices 0..14)
+    function isValidProductHighlights(hls) {
+      let len = hls.size();
+      return len == 0 ||
+             (isValidString(hls[0], 1, 200) &&
+              (len <= 1 || isValidString(hls[1], 1, 200)) &&
+              (len <= 2 || isValidString(hls[2], 1, 200)) &&
+              (len <= 3 || isValidString(hls[3], 1, 200)) &&
+              (len <= 4 || isValidString(hls[4], 1, 200)) &&
+              (len <= 5 || isValidString(hls[5], 1, 200)) &&
+              (len <= 6 || isValidString(hls[6], 1, 200)) &&
+              (len <= 7 || isValidString(hls[7], 1, 200)) &&
+              (len <= 8 || isValidString(hls[8], 1, 200)) &&
+              (len <= 9 || isValidString(hls[9], 1, 200)) &&
+              (len <= 10 || isValidProductHighlights10To14(hls, len)));
     }
 
     // Validate product catalog & inventory document schema, types, and bounds
@@ -343,19 +673,21 @@ service cloud.firestore {
              (data.price is int || data.price is float) &&
              data.price >= 0 &&
              data.price <= 10000000 &&
-             (!('variantPrices' in data) ||
-              (data.variantPrices is map && data.variantPrices.size() <= 20)) &&
+             (!('variantPrices' in data) || isValidVariantPrices(data.variantPrices)) &&
              data.stockStatus is string &&
              data.stockStatus in ['in_stock', 'low_stock', 'out_of_stock'] &&
              data.stockCount is int &&
              data.stockCount >= 0 &&
              data.stockCount <= 100000 &&
              isValidImageValue(data.image, 150000) &&
-             (!('images' in data) || isValidList(data.images, 1, 10)) &&
+             (!('images' in data) ||
+              (isValidList(data.images, 1, 10) && isValidProductImages(data.images))) &&
              isValidList(data.variants, 1, 20) &&
+             isValidProductVariants(data.variants) &&
              isValidString(data.variantLabel, 1, 60) &&
              isValidString(data.description, 0, 1500) &&
              isValidList(data.highlights, 0, 15) &&
+             isValidProductHighlights(data.highlights) &&
              data.sortOrder is int &&
              data.sortOrder >= 0 &&
              data.sortOrder <= 100000 &&
@@ -367,16 +699,61 @@ service cloud.firestore {
     function isValidCustomerStockDeduction(productId) {
       return isAuthenticated() &&
              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockCount', 'stockStatus', 'updatedAt']) &&
-             isValidProduct(request.resource.data, productId) &&
              areImmutableFieldsUnchanged(['id', 'createdAt']) &&
              resource.data.stockCount is int &&
              resource.data.stockCount > 0 &&
              resource.data.stockStatus != 'out_of_stock' &&
+             request.resource.data.stockCount is int &&
              request.resource.data.stockCount >= 0 &&
              request.resource.data.stockCount < resource.data.stockCount &&
              (resource.data.stockCount - request.resource.data.stockCount) <= 99 &&
              ((request.resource.data.stockCount == 0 && request.resource.data.stockStatus == 'out_of_stock') ||
-              (request.resource.data.stockCount > 0 && request.resource.data.stockStatus in ['in_stock', 'low_stock']));
+              (request.resource.data.stockCount > 0 && request.resource.data.stockStatus in ['in_stock', 'low_stock'])) &&
+             isValidProduct(request.resource.data, productId);
+    }
+
+    // Validate individual hero banner slide map inside siteContent/hero.banners
+    function isValidHeroSlide(slide) {
+      return slide is map &&
+             slide.keys().hasOnly([
+               'id',
+               'eyebrow',
+               'titleLine1',
+               'titleLine2',
+               'subtitle',
+               'image',
+               'imageAlt',
+               'primaryCtaLabel',
+               'primaryCtaCategory',
+               'secondaryCtaLabel',
+               'secondaryCtaCategory'
+             ]) &&
+             isValidString(slide.id, 1, 60) &&
+             isValidString(slide.eyebrow, 0, 80) &&
+             isValidString(slide.titleLine1, 1, 100) &&
+             isValidString(slide.titleLine2, 0, 100) &&
+             isValidString(slide.subtitle, 0, 400) &&
+             isValidImageValue(slide.image, 260000) &&
+             isValidString(slide.imageAlt, 0, 250) &&
+             isValidString(slide.primaryCtaLabel, 1, 50) &&
+             slide.primaryCtaCategory is string &&
+             slide.primaryCtaCategory in ['all', 'jackets', 'watches'] &&
+             isValidString(slide.secondaryCtaLabel, 0, 50) &&
+             slide.secondaryCtaCategory is string &&
+             slide.secondaryCtaCategory in ['all', 'jackets', 'watches'];
+    }
+
+    // Validate all hero slides (1..8 items across indices 0..7)
+    function isValidHeroBanners(banners) {
+      let len = banners.size();
+      return isValidHeroSlide(banners[0]) &&
+             (len <= 1 || isValidHeroSlide(banners[1])) &&
+             (len <= 2 || isValidHeroSlide(banners[2])) &&
+             (len <= 3 || isValidHeroSlide(banners[3])) &&
+             (len <= 4 || isValidHeroSlide(banners[4])) &&
+             (len <= 5 || isValidHeroSlide(banners[5])) &&
+             (len <= 6 || isValidHeroSlide(banners[6])) &&
+             (len <= 7 || isValidHeroSlide(banners[7]));
     }
 
     // Validate storefront hero section content schema, types, and bounds
@@ -424,7 +801,7 @@ service cloud.firestore {
              data.secondaryCtaCategory is string &&
              data.secondaryCtaCategory in ['all', 'jackets', 'watches'] &&
              (!('banners' in data) ||
-              (isValidList(data.banners, 1, 8) && data.banners[0] is map)) &&
+              (isValidList(data.banners, 1, 8) && isValidHeroBanners(data.banners))) &&
              (!('autoRotateSeconds' in data) ||
               (data.autoRotateSeconds is int &&
                data.autoRotateSeconds >= 0 &&
@@ -468,6 +845,7 @@ service cloud.firestore {
 
     // Admin registry (provisioned exclusively via Firebase Console / Admin SDK)
     // Signed-in users may only check whether their own UID has an admin document.
+    // Admin writes and admin reads across the database require `email_verified == true`.
     match /admins/{uid} {
       allow get: if isOwner(uid);
       allow list: if false;

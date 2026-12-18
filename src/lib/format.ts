@@ -132,13 +132,36 @@ export function sanitizeImageSource(
 ): string {
   const clean = String(value ?? '').trim();
   if (!clean) return fallback;
-  if (clean.startsWith('data:')) {
+
+  if (clean.toLowerCase().startsWith('data:')) {
     if (!/^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/i.test(clean)) {
       return fallback;
     }
     return clean.length <= maxLen ? clean : fallback;
   }
-  return clean.slice(0, Math.min(500, maxLen));
+
+  const maxUrlLen = Math.min(2000, maxLen);
+  if (clean.length > maxUrlLen || /[\s<>"'`]/.test(clean)) {
+    return fallback;
+  }
+
+  if (clean.toLowerCase().startsWith('https://')) {
+    try {
+      const parsed = new URL(clean);
+      if (parsed.protocol === 'https:' && parsed.hostname.length > 0) {
+        return clean;
+      }
+    } catch {
+      return fallback;
+    }
+    return fallback;
+  }
+
+  if (/^\/?images\/[A-Za-z0-9._/-]+$/.test(clean) && !clean.includes('..')) {
+    return clean;
+  }
+
+  return fallback;
 }
 
 /**

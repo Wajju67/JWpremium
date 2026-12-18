@@ -110,14 +110,22 @@ function sanitizeCart(cart: CartItem[]): CartItem[] {
     .filter((entry) => entry && typeof entry.id === 'string' && Number(entry.qty) > 0)
     .map((entry) => ({
       id: clampString(entry.id, 80),
-      variant: clampString(entry.variant || 'Standard', 60),
+      variant: clampString(entry.variant, 60) || 'Standard',
       qty: Math.min(99, Math.max(1, Math.floor(Number(entry.qty)))),
-    }));
+    }))
+    .filter((entry) => entry.id.length > 0);
 }
 
 function sanitizeWishlist(wishlist: string[]): string[] {
   if (!Array.isArray(wishlist)) return [];
-  return [...new Set(wishlist.filter((id) => typeof id === 'string' && id.trim()))].slice(0, 100);
+  return [
+    ...new Set(
+      wishlist
+        .filter((id) => typeof id === 'string')
+        .map((id) => clampString(id, 80))
+        .filter(Boolean)
+    ),
+  ].slice(0, 100);
 }
 
 export function sanitizeSavedAddresses(addresses: SavedAddress[]): SavedAddress[] {
@@ -132,8 +140,8 @@ export function sanitizeSavedAddresses(addresses: SavedAddress[]): SavedAddress[
         entry.street.trim().length > 0
     )
     .map((entry, idx) => ({
-      id: clampString(entry.id || `addr-${idx + 1}`, 60),
-      label: clampString(entry.label || 'Address', 40),
+      id: clampString(entry.id, 60) || `addr-${idx + 1}`,
+      label: clampString(entry.label, 40) || 'Address',
       fullName: clampString(entry.fullName || '', 120),
       phone: clampString(entry.phone || '', 30),
       street: clampString(entry.street || '', 250),
@@ -446,13 +454,21 @@ export async function createOrder(
   const cleanItems = (Array.isArray(payload.items) ? payload.items : [])
     .filter((item) => item && typeof item.id === 'string' && Number(item.qty) > 0)
     .slice(0, 50)
-    .map((item) => ({
-      id: clampString(item.id, 80),
-      name: clampString(item.name, 120),
-      variant: clampString(item.variant || 'Standard', 60),
-      qty: Math.min(99, Math.max(1, Math.floor(Number(item.qty)))),
-      unitPrice: Number(item.unitPrice),
-    }))
+    .map((item) => {
+      const id = clampString(item.id, 80);
+      const parsedPrice = Number(item.unitPrice);
+      const unitPrice =
+        Number.isFinite(parsedPrice) && parsedPrice >= 0
+          ? Math.min(10000000, Math.round(parsedPrice * 100) / 100)
+          : 0;
+      return {
+        id,
+        name: clampString(item.name, 120) || id,
+        variant: clampString(item.variant, 60) || 'Standard',
+        qty: Math.min(99, Math.max(1, Math.floor(Number(item.qty)))),
+        unitPrice,
+      };
+    })
     .filter((item) => item.id.length > 0);
 
   if (cleanItems.length === 0) {
@@ -461,9 +477,9 @@ export async function createOrder(
     );
   }
 
-  const cleanSubtotal = Number(payload.subtotal);
-  if (!Number.isFinite(cleanSubtotal) || cleanSubtotal <= 0) {
-    throw new Error('Order total must be greater than ₹0.');
+  const cleanSubtotal = Math.round(Number(payload.subtotal) * 100) / 100;
+  if (!Number.isFinite(cleanSubtotal) || cleanSubtotal <= 0 || cleanSubtotal > 100000000) {
+    throw new Error('Order total must be between ₹1 and ₹10,00,00,000.');
   }
 
   const cleanAddress: ShippingAddress = {
@@ -609,6 +625,13 @@ export async function getAdminAccessStatus(uid?: string): Promise<AdminAccessSta
   try {
     const snap = await getDoc(doc(db, 'admins', uid));
     if (snap.exists()) {
+      if (auth?.currentUser?.uid === uid && !auth.currentUser.emailVerified) {
+        return {
+          isAdmin: false,
+          reason: 'error',
+          message: 'Admin access requires a verified email address (Google Sign-In or verified email).',
+        };
+      }
       return { isAdmin: true, reason: 'ok' };
     }
     return { isAdmin: false, reason: 'missing-admin-doc' };
@@ -964,14 +987,14 @@ function sanitizeHeroCategory(cat: unknown): HeroCategory {
 
 function sanitizeHeroSlide(raw: Partial<HeroSlide>, index: number): HeroSlide {
   return {
-    id: clampString(raw.id || `hero-${index + 1}`, 60),
+    id: clampString(raw.id, 60) || `hero-${index + 1}`,
     eyebrow: clampString(raw.eyebrow || '', 80),
-    titleLine1: clampString(raw.titleLine1 || 'Architectural Jackets.', 100),
+    titleLine1: clampString(raw.titleLine1, 100) || 'Architectural Jackets.',
     titleLine2: clampString(raw.titleLine2 || '', 100),
     subtitle: clampString(raw.subtitle || '', 400),
     image: sanitizeImageSource(raw.image, 260000, 'images/jw-hero-banner.jpg'),
     imageAlt: clampString(raw.imageAlt || '', 250),
-    primaryCtaLabel: clampString(raw.primaryCtaLabel || 'Shop Jackets', 50),
+    primaryCtaLabel: clampString(raw.primaryCtaLabel, 50) || 'Shop Jackets',
     primaryCtaCategory: sanitizeHeroCategory(raw.primaryCtaCategory),
     secondaryCtaLabel: clampString(raw.secondaryCtaLabel || '', 50),
     secondaryCtaCategory: sanitizeHeroCategory(raw.secondaryCtaCategory || 'watches'),
