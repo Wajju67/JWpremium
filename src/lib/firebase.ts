@@ -626,13 +626,6 @@ export async function getAdminAccessStatus(uid?: string): Promise<AdminAccessSta
   try {
     const snap = await getDoc(doc(db, 'admins', uid));
     if (snap.exists()) {
-      if (auth?.currentUser?.uid === uid && !auth.currentUser.emailVerified) {
-        return {
-          isAdmin: false,
-          reason: 'error',
-          message: 'Admin access requires a verified email address (Google Sign-In or verified email).',
-        };
-      }
       return { isAdmin: true, reason: 'ok' };
     }
     return { isAdmin: false, reason: 'missing-admin-doc' };

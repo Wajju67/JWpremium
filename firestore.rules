@@ -10,8 +10,8 @@ rules_version = '2';
 //   - Provisioned exclusively via Firebase Console or Admin SDK.
 //   - Client create/update/delete are strictly denied.
 //   - Authenticated users may `get` only their own admins/{uid} doc.
-//   - Admin privileges (`isAdmin()`) additionally require `email_verified == true`
-//     on the Firebase Auth token for all admin writes and admin reads.
+//   - Admin privileges (`isAdmin()`) are controlled exclusively by `admins/{uid}`
+//     provisioning (`email_verified` is optional if email/password admins are used).
 //
 // Collection: products
 // Document ID: {productId}
@@ -138,10 +138,9 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // Check if the authenticated user has a verified email and a provisioned admin document
+    // Check if the authenticated user has a provisioned admin document
     function isAdmin() {
       return isAuthenticated() &&
-             request.auth.token.email_verified == true &&
              exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
@@ -863,7 +862,8 @@ service cloud.firestore {
 
     // Admin registry (provisioned exclusively via Firebase Console / Admin SDK)
     // Signed-in users may only check whether their own UID has an admin document.
-    // Admin writes and admin reads across the database require `email_verified == true`.
+    // Admin access across the database is controlled by `admins/{uid}` provisioning
+    // (`email_verified` is optional if email/password admins are used).
     match /admins/{uid} {
       allow get: if isOwner(uid);
       allow list: if false;
