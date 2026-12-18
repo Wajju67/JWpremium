@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../context/StoreContext';
+import { PAIRINGS } from '../data/starterProducts';
 import { createOrder, formatFirebaseError, isConfigured } from '../lib/firebase';
-import { formatINR, getVariantPrice } from '../lib/format';
+import { calculateBagTotals, formatINR, getVariantPrice } from '../lib/format';
 import type { OrderItem } from '../types';
 import { NativeDialog } from './NativeDialog';
 
@@ -63,13 +64,11 @@ export const CheckoutDialog: React.FC = () => {
   }, [checkoutOpen, defaultAddress, displayName, user]);
 
   const orderItems: OrderItem[] = [];
-  let subtotal = 0;
   for (const entry of cart) {
     const product = products.find((p) => p.id === entry.id);
     if (!product) continue;
     const qty = Math.max(1, Math.floor(entry.qty));
     const unitPrice = getVariantPrice(product, entry.variant);
-    subtotal += unitPrice * qty;
     orderItems.push({
       id: product.id,
       name: product.name,
@@ -79,10 +78,18 @@ export const CheckoutDialog: React.FC = () => {
     });
   }
 
+  const totals = calculateBagTotals(cart, products, PAIRINGS);
+  const subtotal = totals.total;
+  const totalQty = orderItems.reduce((s, i) => s + i.qty, 0);
+
   const configured = isConfigured();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (orderItems.length === 0 || subtotal <= 0) {
+      setErrorMsg('Your shopping bag is empty.');
+      return;
+    }
     if (!user || !configured) {
       clearCartLocalOnly();
       setCheckoutOpen(false);
@@ -155,10 +162,16 @@ export const CheckoutDialog: React.FC = () => {
       ) : configured && !user ? (
         <div className="empty-state">
           <div className="shipping-meter" style={{ textAlign: 'left' }}>
-            <div className="summary-row" style={{ marginBottom: 0 }}>
-              <span>{orderItems.reduce((s, i) => s + i.qty, 0)} item(s) in bag</span>
+            <div className="summary-row" style={{ marginBottom: totals.bundleDiscount > 0 ? '6px' : 0 }}>
+              <span>{totalQty} item(s) in bag</span>
               <span>{formatINR(subtotal)}</span>
             </div>
+            {totals.bundleDiscount > 0 ? (
+              <div className="summary-row" style={{ marginBottom: 0, fontSize: '12.5px', color: 'var(--accent)' }}>
+                <span>Pairing Discount Applied</span>
+                <span>−{formatINR(totals.bundleDiscount)}</span>
+              </div>
+            ) : null}
           </div>
           <p style={{ marginBottom: '20px' }}>
             Sign in or create a free J&amp;W account to save your shipping address and track your
@@ -178,8 +191,20 @@ export const CheckoutDialog: React.FC = () => {
       ) : (
         <>
           <div className="shipping-meter">
+            {totals.bundleDiscount > 0 ? (
+              <>
+                <div className="summary-row" style={{ marginBottom: '4px', fontSize: '13px', opacity: 0.8 }}>
+                  <span>{totalQty} item(s)</span>
+                  <span>{formatINR(totals.itemsSubtotal)}</span>
+                </div>
+                <div className="summary-row" style={{ marginBottom: '6px', fontSize: '13px', color: 'var(--accent)' }}>
+                  <span>Pairing Discount</span>
+                  <span>−{formatINR(totals.bundleDiscount)}</span>
+                </div>
+              </>
+            ) : null}
             <div className="summary-row" style={{ marginBottom: 0 }}>
-              <span>{orderItems.reduce((s, i) => s + i.qty, 0)} item(s)</span>
+              <span>{totals.bundleDiscount > 0 ? 'Order Total' : `${totalQty} item(s)`}</span>
               <span>Total: {formatINR(subtotal)}</span>
             </div>
           </div>

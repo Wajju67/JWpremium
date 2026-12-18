@@ -1,6 +1,7 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
-import { formatINR, getVariantPrice } from '../lib/format';
+import { PAIRINGS } from '../data/starterProducts';
+import { calculateBagTotals, formatINR, getVariantPrice } from '../lib/format';
 import { NativeDialog } from './NativeDialog';
 
 const FREE_SHIPPING_THRESHOLD = 250;
@@ -17,14 +18,20 @@ export const CartDrawer: React.FC = () => {
     jumpToCategory,
   } = useStore();
 
-  let subtotal = 0;
-  for (const item of cart) {
-    const product = products.find((p) => p.id === item.id);
-    if (product) subtotal += getVariantPrice(product, item.variant) * item.qty;
-  }
+  const validEntries = cart
+    .map((entry, idx) => ({
+      entry,
+      idx,
+      product: products.find((p) => p.id === entry.id),
+    }))
+    .filter(
+      (item): item is { entry: (typeof cart)[number]; idx: number; product: (typeof products)[number] } =>
+        Boolean(item.product)
+    );
 
-  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-  const progressPct = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
+  const totals = calculateBagTotals(cart, products, PAIRINGS);
+  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - totals.total);
+  const progressPct = Math.min(100, (totals.total / FREE_SHIPPING_THRESHOLD) * 100);
 
   return (
     <NativeDialog
@@ -34,11 +41,28 @@ export const CartDrawer: React.FC = () => {
       titleId="cart-dialog-title"
       variant="drawer-right"
       footer={
-        cart.length > 0 ? (
+        validEntries.length > 0 ? (
           <>
+            {totals.bundleDiscount > 0 ? (
+              <>
+                <div className="summary-row" style={{ fontSize: '13px', opacity: 0.78, marginBottom: '6px' }}>
+                  <span>Items Subtotal</span>
+                  <span>{formatINR(totals.itemsSubtotal)}</span>
+                </div>
+                <div className="summary-row" style={{ fontSize: '13px', color: 'var(--accent)', marginBottom: '8px' }}>
+                  <span>
+                    Signature Pairing Discount
+                    {totals.appliedPairings.length === 1
+                      ? ` (${totals.appliedPairings[0].title})`
+                      : ''}
+                  </span>
+                  <span>−{formatINR(totals.bundleDiscount)}</span>
+                </div>
+              </>
+            ) : null}
             <div className="summary-row">
-              <span>Subtotal</span>
-              <span>{formatINR(subtotal)}</span>
+              <span>{totals.bundleDiscount > 0 ? 'Total' : 'Subtotal'}</span>
+              <span>{formatINR(totals.total)}</span>
             </div>
             <button
               type="button"
@@ -65,7 +89,7 @@ export const CartDrawer: React.FC = () => {
         </div>
       </div>
 
-      {cart.length === 0 ? (
+      {validEntries.length === 0 ? (
         <div className="empty-state">
           <p>Your shopping bag is currently empty.</p>
           <button
@@ -81,9 +105,7 @@ export const CartDrawer: React.FC = () => {
         </div>
       ) : (
         <div className="cart-list">
-          {cart.map((entry, idx) => {
-            const product = products.find((p) => p.id === entry.id);
-            if (!product) return null;
+          {validEntries.map(({ entry, idx, product }) => {
             const unitPrice = getVariantPrice(product, entry.variant);
 
             return (

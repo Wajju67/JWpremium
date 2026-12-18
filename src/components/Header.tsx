@@ -12,6 +12,7 @@ export const Header: React.FC = () => {
     isAdmin,
     announcement,
     announcementReady,
+    products,
     cart,
     wishlist,
     jumpToCategory,
@@ -23,7 +24,12 @@ export const Header: React.FC = () => {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
+  const validProductIds = new Set(products.map((p) => p.id));
+  const cartCount = cart.reduce(
+    (sum, item) => (validProductIds.has(item.id) ? sum + item.qty : sum),
+    0
+  );
+  const wishlistCount = wishlist.filter((id) => validProductIds.has(id)).length;
   const firstName = user ? (displayName || user.displayName || user.email || 'Profile').split(' ')[0] : '';
 
   const barStyle: React.CSSProperties | undefined =
@@ -188,8 +194,8 @@ export const Header: React.FC = () => {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </svg>
-              <span className="badge-pill" data-count={wishlist.length}>
-                {wishlist.length}
+              <span className="badge-pill" data-count={wishlistCount}>
+                {wishlistCount}
               </span>
             </button>
 

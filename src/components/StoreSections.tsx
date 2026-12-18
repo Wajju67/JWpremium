@@ -184,7 +184,7 @@ export const CraftSection: React.FC = () => {
 };
 
 export const PairingsSection: React.FC = () => {
-  const { products, addToCart, setCartOpen } = useStore();
+  const { products, addMultipleToCart, setCartOpen } = useStore();
 
   return (
     <section id="pairings" className="section-pad" aria-labelledby="pairings-heading">
@@ -209,6 +209,13 @@ export const PairingsSection: React.FC = () => {
 
             if (items.length < 2) return null;
 
+            const hasOutOfStock = items.some(
+              (item) => item.stockStatus === 'out_of_stock' || item.stockCount <= 0
+            );
+            const liveOriginalSum = items.reduce((sum, item) => sum + Number(item.price || 0), 0);
+            const saveAmount = Math.max(0, pairing.originalPrice - pairing.bundlePrice);
+            const liveBundlePrice = Math.max(0, liveOriginalSum - saveAmount);
+
             return (
               <article key={pairing.id} className="pairing-card">
                 <div className="pairing-thumbs">
@@ -228,18 +235,23 @@ export const PairingsSection: React.FC = () => {
                   <h3>{pairing.title}</h3>
                   <p>{pairing.description}</p>
                   <div className="pairing-price">
-                    <strong>{formatINR(pairing.bundlePrice)}</strong>
-                    <s>{formatINR(pairing.originalPrice)}</s>
+                    <strong>{formatINR(liveBundlePrice)}</strong>
+                    {saveAmount > 0 ? <s>{formatINR(liveOriginalSum)}</s> : null}
                   </div>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
+                    disabled={hasOutOfStock}
                     onClick={() => {
-                      items.forEach((item) => addToCart(item.id));
-                      setCartOpen(true);
+                      const added = addMultipleToCart(
+                        items.map((item) => ({ productId: item.id }))
+                      );
+                      if (added) {
+                        setCartOpen(true);
+                      }
                     }}
                   >
-                    Add Pairing to Bag
+                    {hasOutOfStock ? 'Item Out of Stock' : 'Add Pairing to Bag'}
                   </button>
                 </div>
               </article>
