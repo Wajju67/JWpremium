@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { formatINR, getProductPriceRange } from '../lib/format';
 import { NativeDialog } from './NativeDialog';
@@ -37,6 +37,8 @@ export const WishlistDialog: React.FC = () => {
           <div className="cart-list">
             {savedProducts.map((product) => {
               const range = getProductPriceRange(product);
+              const isSoldOut =
+                product.stockStatus === 'out_of_stock' || product.stockCount <= 0;
               return (
                 <div key={product.id} className="cart-item">
                   <img src={product.image} alt={product.name} width={70} height={92} />
@@ -52,13 +54,15 @@ export const WishlistDialog: React.FC = () => {
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
+                        disabled={isSoldOut}
                         onClick={() => {
+                          if (isSoldOut) return;
                           addToCart(product.id);
                           setWishlistOpen(false);
                           setCartOpen(true);
                         }}
                       >
-                        Move to Bag
+                        {isSoldOut ? 'Sold Out' : 'Move to Bag'}
                       </button>
                       <button
                         type="button"
@@ -96,6 +100,26 @@ export const WishlistDialog: React.FC = () => {
 export const SearchDialog: React.FC = () => {
   const { products, searchOpen, setSearchOpen, openQuickView } = useStore();
   const [query, setQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const prevOpenRef = useRef(false);
+
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = searchOpen;
+
+    if (searchOpen && !wasOpen) {
+      const raf = window.requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+
+    if (!searchOpen && wasOpen) {
+      setQuery('');
+    }
+    return undefined;
+  }, [searchOpen]);
 
   const term = query.trim().toLowerCase();
   const matches = term
@@ -122,6 +146,7 @@ export const SearchDialog: React.FC = () => {
             Search jackets and watches
           </label>
           <input
+            ref={searchInputRef}
             id="global-search-input"
             type="search"
             className="field-input"

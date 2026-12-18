@@ -20,12 +20,13 @@ import {
   updateDoc,
   deleteDoc,
   collection,
-  addDoc,
   query,
   where,
+  limit,
   getDocs,
   onSnapshot,
   writeBatch,
+  runTransaction,
   serverTimestamp,
   type Firestore,
   type Unsubscribe,
@@ -178,10 +179,24 @@ export function subscribeAuth(callback: (user: User | null) => void): () => void
   return onAuthStateChanged(auth, callback);
 }
 
-export async function ensureUserDoc(
+const pendingSignUpNames = new Map<string, string>();
+const userDocSyncQueue = new Map<string, Promise<unknown>>();
+
+export function getPendingSignUpName(email?: string | null): string {
+  const key = (email || '').trim().toLowerCase();
+  return key ? pendingSignUpNames.get(key) || '' : '';
+}
+
+export interface EnsureUserDocOptions {
+  preferredDisplayName?: string;
+  forceDisplayName?: boolean;
+}
+
+async function performEnsureUserDoc(
   user: User,
   initialCart: CartItem[] = [],
-  initialWishlist: string[] = []
+  initialWishlist: string[] = [],
+  options?: EnsureUserDocOptions
 ): Promise<{
   cart: CartItem[];
   wishlist: string[];
@@ -193,8 +208,12 @@ export async function ensureUserDoc(
   const userRef = doc(firestore, 'users', user.uid);
   const snap = await getDoc(userRef);
 
+  const preferredName = clampString(
+    options?.preferredDisplayName || getPendingSignUpName(user.email) || '',
+    120
+  );
   const authDisplayName = clampString(
-    user.displayName || (user.email ? user.email.split('@')[0] : 'Member'),
+    preferredName || user.displayName || (user.email ? user.email.split('@')[0] : 'Member'),
     120
   );
   const authPhoto = sanitizeImageSource(user.photoURL || '', 150000, '');
@@ -233,7 +252,13 @@ export async function ensureUserDoc(
   };
   const mergedCart = mergeCarts(existing.cart || [], initialCart);
   const mergedWishlist = mergeWishlists(existing.wishlist || [], initialWishlist);
-  const resolvedName = clampString(existing.displayName || authDisplayName || 'Member', 120);
+  const shouldOverrideName =
+    Boolean(options?.forceDisplayName && preferredName) &&
+    existing.displayName !== preferredName;
+  const resolvedName = clampString(
+    (shouldOverrideName ? preferredName : existing.displayName) || authDisplayName || 'Member',
+    120
+  );
   const resolvedPhoto =
     typeof existing.photoURL === 'string'
       ? sanitizeImageSource(existing.photoURL, 150000, '')
@@ -244,7 +269,8 @@ export async function ensureUserDoc(
     JSON.stringify(mergedCart) !== JSON.stringify(sanitizeCart(existing.cart || [])) ||
     JSON.stringify(mergedWishlist) !==
       JSON.stringify(sanitizeWishlist(existing.wishlist || [])) ||
-    (!existing.displayName && Boolean(authDisplayName));
+    (!existing.displayName && Boolean(authDisplayName)) ||
+    shouldOverrideName;
 
   if (needsMerge) {
     await updateDoc(userRef, {
@@ -263,6 +289,32 @@ export async function ensureUserDoc(
     photoURL: resolvedPhoto,
     addresses: cleanAddresses,
   };
+}
+
+export async function ensureUserDoc(
+  user: User,
+  initialCart: CartItem[] = [],
+  initialWishlist: string[] = [],
+  options?: EnsureUserDocOptions
+): Promise<{
+  cart: CartItem[];
+  wishlist: string[];
+  displayName: string;
+  photoURL: string;
+  addresses: SavedAddress[];
+}> {
+  const previous = userDocSyncQueue.get(user.uid) || Promise.resolve();
+  const task = previous
+    .catch(() => undefined)
+    .then(() => performEnsureUserDoc(user, initialCart, initialWishlist, options));
+  userDocSyncQueue.set(user.uid, task);
+  try {
+    return await task;
+  } finally {
+    if (userDocSyncQueue.get(user.uid) === task) {
+      userDocSyncQueue.delete(user.uid);
+    }
+  }
 }
 
 export async function saveUserCart(uid: string, cart: CartItem[]): Promise<void> {
@@ -335,13 +387,27 @@ export async function signInEmail(email: string, password: string): Promise<User
 
 export async function signUpEmail(name: string, email: string, password: string): Promise<User> {
   const { auth: firebaseAuth } = requireReady();
-  const cred = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password);
+  const trimmedEmail = email.trim();
+  const emailKey = trimmedEmail.toLowerCase();
   const cleanName = clampString(name, 120);
-  if (cleanName) {
-    await updateProfile(cred.user, { displayName: cleanName });
+  if (cleanName && emailKey) {
+    pendingSignUpNames.set(emailKey, cleanName);
   }
-  await ensureUserDoc(cred.user);
-  return cred.user;
+  try {
+    const cred = await createUserWithEmailAndPassword(firebaseAuth, trimmedEmail, password);
+    if (cleanName) {
+      await updateProfile(cred.user, { displayName: cleanName });
+    }
+    await ensureUserDoc(cred.user, [], [], {
+      preferredDisplayName: cleanName,
+      forceDisplayName: Boolean(cleanName),
+    });
+    return cred.user;
+  } finally {
+    if (emailKey) {
+      pendingSignUpNames.delete(emailKey);
+    }
+  }
 }
 
 export async function signInGoogle(): Promise<User> {
@@ -363,11 +429,42 @@ export async function logout(): Promise<void> {
   await signOut(firebaseAuth);
 }
 
+/**
+ * Places an order atomically via a Firestore transaction:
+ * 1. Verifies each item against live Firestore catalog stock (when catalog is seeded).
+ * 2. Deducts stockCount and transitions stockStatus cleanly.
+ * 3. Creates the order document and clears the user's persisted bag in one commit.
+ * Note: For full server-side price/stock/payment enforcement on Blaze plan,
+ * move this logic into a callable Cloud Function and restrict `products` updates to admins only.
+ */
 export async function createOrder(
   user: User,
   payload: { shippingAddress: ShippingAddress; items: OrderItem[]; subtotal: number }
 ): Promise<string> {
   const { db: firestore } = requireReady();
+
+  const cleanItems = (Array.isArray(payload.items) ? payload.items : [])
+    .filter((item) => item && typeof item.id === 'string' && Number(item.qty) > 0)
+    .slice(0, 50)
+    .map((item) => ({
+      id: clampString(item.id, 80),
+      name: clampString(item.name, 120),
+      variant: clampString(item.variant || 'Standard', 60),
+      qty: Math.min(99, Math.max(1, Math.floor(Number(item.qty)))),
+      unitPrice: Number(item.unitPrice),
+    }))
+    .filter((item) => item.id.length > 0);
+
+  if (cleanItems.length === 0) {
+    throw new Error(
+      'Your shopping bag is empty. Please add at least one item before placing an order.'
+    );
+  }
+
+  const cleanSubtotal = Number(payload.subtotal);
+  if (!Number.isFinite(cleanSubtotal) || cleanSubtotal <= 0) {
+    throw new Error('Order total must be greater than ₹0.');
+  }
 
   const cleanAddress: ShippingAddress = {
     fullName: clampString(payload.shippingAddress.fullName, 120),
@@ -378,26 +475,101 @@ export async function createOrder(
     postalCode: clampString(payload.shippingAddress.postalCode, 20),
   };
 
-  const docRef = await addDoc(collection(firestore, 'orders'), {
-    userId: user.uid,
-    customerName: clampString(user.displayName || cleanAddress.fullName, 120),
-    customerEmail: clampString(user.email || '', 200),
-    shippingAddress: cleanAddress,
-    items: payload.items.slice(0, 50).map((item) => ({
-      id: clampString(item.id, 80),
-      name: clampString(item.name, 120),
-      variant: clampString(item.variant, 60),
-      qty: Math.max(1, Math.floor(Number(item.qty))),
-      unitPrice: Number(item.unitPrice),
-    })),
-    subtotal: Number(payload.subtotal),
-    currency: 'INR',
-    status: 'placed',
-    createdAt: serverTimestamp(),
+  const requestedQtyByProduct = new Map<string, { qty: number; name: string }>();
+  for (const item of cleanItems) {
+    const prev = requestedQtyByProduct.get(item.id);
+    requestedQtyByProduct.set(item.id, {
+      qty: (prev?.qty || 0) + item.qty,
+      name: item.name || prev?.name || item.id,
+    });
+  }
+
+  const catalogProbe = await getDocs(query(collection(firestore, 'products'), limit(1)));
+  const hasLiveCatalog = !catalogProbe.empty;
+
+  const orderRef = doc(collection(firestore, 'orders'));
+  const userDocRef = doc(firestore, 'users', user.uid);
+
+  await runTransaction(firestore, async (transaction) => {
+    const stockUpdates: Array<{
+      ref: ReturnType<typeof doc>;
+      stockCount: number;
+      stockStatus: StockStatus;
+    }> = [];
+
+    if (hasLiveCatalog) {
+      for (const [productId, meta] of requestedQtyByProduct.entries()) {
+        const prodRef = doc(firestore, 'products', productId);
+        const prodSnap = await transaction.get(prodRef);
+        if (!prodSnap.exists()) {
+          throw new Error(`"${meta.name}" is no longer available in the catalog.`);
+        }
+        const prodData = prodSnap.data() as Partial<Product>;
+        const prodName = prodData.name || meta.name;
+        const currentStock = Math.max(0, Math.floor(Number(prodData.stockCount ?? 0)));
+        const currentStatus = normalizeStockStatus(prodData.stockStatus, currentStock);
+
+        if (currentStatus === 'out_of_stock' || currentStock <= 0) {
+          throw new Error(`"${prodName}" is currently out of stock.`);
+        }
+        if (meta.qty > currentStock) {
+          throw new Error(
+            `Only ${currentStock} unit${currentStock === 1 ? '' : 's'} of "${prodName}" left in stock.`
+          );
+        }
+
+        const nextStock = currentStock - meta.qty;
+        const nextStatus: StockStatus =
+          nextStock <= 0
+            ? 'out_of_stock'
+            : nextStock <= 3
+              ? 'low_stock'
+              : currentStatus === 'low_stock'
+                ? 'low_stock'
+                : 'in_stock';
+
+        stockUpdates.push({
+          ref: prodRef,
+          stockCount: nextStock,
+          stockStatus: nextStatus,
+        });
+      }
+    }
+
+    const userSnap = await transaction.get(userDocRef);
+
+    for (const update of stockUpdates) {
+      transaction.update(update.ref, {
+        stockCount: update.stockCount,
+        stockStatus: update.stockStatus,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    transaction.set(orderRef, {
+      userId: user.uid,
+      customerName: clampString(
+        user.displayName || getPendingSignUpName(user.email) || cleanAddress.fullName,
+        120
+      ),
+      customerEmail: clampString(user.email || '', 200),
+      shippingAddress: cleanAddress,
+      items: cleanItems,
+      subtotal: cleanSubtotal,
+      currency: 'INR',
+      status: 'placed',
+      createdAt: serverTimestamp(),
+    });
+
+    if (userSnap.exists()) {
+      transaction.update(userDocRef, {
+        cart: [],
+        updatedAt: serverTimestamp(),
+      });
+    }
   });
 
-  await saveUserCart(user.uid, []);
-  return docRef.id;
+  return orderRef.id;
 }
 
 export async function getUserOrders(uid: string): Promise<OrderRecord[]> {

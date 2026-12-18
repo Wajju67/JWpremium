@@ -33,6 +33,12 @@ rules_version = '2';
 //   - sortOrder: int (required, 0..100000)
 //   - createdAt: timestamp (required, immutable after creation)
 //   - updatedAt: timestamp (required)
+//   Note: Readable by all visitors. Verified admins may create, delete, and
+//   update all product fields (except immutable id and createdAt).
+//   Authenticated customers may perform strictly constrained stock-decrement
+//   updates during checkout (only stockCount, stockStatus, and updatedAt).
+//   Moving order creation + stock deduction into a Cloud Function (Admin SDK)
+//   is recommended for full server-side verification beyond Spark-plan client rules.
 //
 // Collection: users
 // Document ID: {userId} (must match Firebase Auth UID)
@@ -357,6 +363,22 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    // Validate authenticated customer inventory stock deduction during checkout
+    function isValidCustomerStockDeduction(productId) {
+      return isAuthenticated() &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockCount', 'stockStatus', 'updatedAt']) &&
+             isValidProduct(request.resource.data, productId) &&
+             areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+             resource.data.stockCount is int &&
+             resource.data.stockCount > 0 &&
+             resource.data.stockStatus != 'out_of_stock' &&
+             request.resource.data.stockCount >= 0 &&
+             request.resource.data.stockCount < resource.data.stockCount &&
+             (resource.data.stockCount - request.resource.data.stockCount) <= 99 &&
+             ((request.resource.data.stockCount == 0 && request.resource.data.stockStatus == 'out_of_stock') ||
+              (request.resource.data.stockCount > 0 && request.resource.data.stockStatus in ['in_stock', 'low_stock']));
+    }
+
     // Validate storefront hero section content schema, types, and bounds
     function isValidHeroContent(data) {
       let requiredFields = [
@@ -453,7 +475,11 @@ service cloud.firestore {
     }
 
     // Public storefront product catalog & inventory
-    // Readable by all visitors; writable exclusively by verified admins.
+    // Readable by all visitors; create/delete and full updates are restricted to verified admins.
+    // Authenticated customers may also perform constrained stock-decrement updates
+    // during checkout (only stockCount, stockStatus, and updatedAt).
+    // Note: Moving order creation + stock deduction into a Cloud Function (Admin SDK)
+    // is recommended for full server-side verification beyond Spark-plan client rules.
     match /products/{productId} {
       allow read: if true;
 
@@ -463,6 +489,8 @@ service cloud.firestore {
       allow update: if isAdmin() &&
                        isValidProduct(request.resource.data, productId) &&
                        areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+      allow update: if isValidCustomerStockDeduction(productId);
 
       allow delete: if isAdmin();
     }

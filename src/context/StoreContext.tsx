@@ -12,6 +12,7 @@ import { DEFAULT_ANNOUNCEMENT, DEFAULT_HERO, STARTER_PRODUCTS } from '../data/st
 import {
   ensureUserDoc,
   getAdminAccessStatus,
+  getPendingSignUpName,
   isConfigured,
   sanitizeSavedAddresses,
   saveUserAddresses,
@@ -196,6 +197,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const cartRef = useRef<CartItem[]>(cart);
   const wishlistRef = useRef<string[]>(wishlist);
   const hadSignedInRef = useRef(false);
+  const authSyncSeqRef = useRef(0);
 
   userRef.current = user;
   productsRef.current = products;
@@ -315,6 +317,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Subscribe to Firebase Auth & sync user cart/wishlist/profile/addresses/admin role
   useEffect(() => {
     const unsub = subscribeAuth(async (nextUser) => {
+      const seq = ++authSyncSeqRef.current;
       setUser(nextUser);
       setAuthReady(true);
 
@@ -362,8 +365,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSavedAddresses([]);
       }
 
+      const pendingName = getPendingSignUpName(nextUser.email);
       const fallbackName =
-        nextUser.displayName || (nextUser.email ? nextUser.email.split('@')[0] : 'Member');
+        pendingName ||
+        nextUser.displayName ||
+        (nextUser.email ? nextUser.email.split('@')[0] : 'Member');
       const fallbackPhoto = nextUser.photoURL || '';
       setDisplayName(fallbackName);
       setPhotoURL(fallbackPhoto);
@@ -378,10 +384,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ensureUserDoc(
             nextUser,
             switchedAccount ? [] : loadStorage<CartItem[]>(CART_KEY, []),
-            switchedAccount ? [] : loadStorage<string[]>(WISHLIST_KEY, [])
+            switchedAccount ? [] : loadStorage<string[]>(WISHLIST_KEY, []),
+            pendingName ? { preferredDisplayName: pendingName } : undefined
           ),
           getAdminAccessStatus(nextUser.uid),
         ]);
+        if (authSyncSeqRef.current !== seq) return;
         cartRef.current = synced.cart;
         setCart(synced.cart);
         saveStorage(CART_KEY, synced.cart);

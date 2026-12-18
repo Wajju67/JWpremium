@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { PAIRINGS } from '../data/starterProducts';
 import { createOrder, formatFirebaseError, isConfigured } from '../lib/firebase';
@@ -32,9 +32,13 @@ export const CheckoutDialog: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
 
+  const prevOpenRef = useRef(false);
+  const hasUserEditedRef = useRef(false);
+
   const applySavedAddress = (addrId: string) => {
     const found = savedAddresses.find((a) => a.id === addrId);
     if (!found) return;
+    hasUserEditedRef.current = true;
     setSelectedAddrId(found.id);
     setFullName(found.fullName);
     setPhone(found.phone);
@@ -45,7 +49,15 @@ export const CheckoutDialog: React.FC = () => {
   };
 
   useEffect(() => {
-    if (checkoutOpen) {
+    const justOpened = checkoutOpen && !prevOpenRef.current;
+    prevOpenRef.current = checkoutOpen;
+
+    if (!checkoutOpen) return;
+
+    if (justOpened) {
+      hasUserEditedRef.current = false;
+      setErrorMsg('');
+      setConfirmedOrderId(null);
       if (defaultAddress) {
         setSelectedAddrId(defaultAddress.id);
         setFullName(defaultAddress.fullName);
@@ -56,12 +68,43 @@ export const CheckoutDialog: React.FC = () => {
         setStateName(defaultAddress.state);
       } else {
         setSelectedAddrId('custom');
-        setFullName((prev) => prev || displayName || user?.displayName || '');
+        setFullName(displayName || user?.displayName || '');
+        setPhone('');
+        setPostalCode('');
+        setStreet('');
+        setCity('');
+        setStateName('');
       }
-      setErrorMsg('');
-      setConfirmedOrderId(null);
+      return;
     }
-  }, [checkoutOpen, defaultAddress, displayName, user]);
+
+    if (confirmedOrderId || hasUserEditedRef.current) {
+      return;
+    }
+
+    if (defaultAddress) {
+      setSelectedAddrId(defaultAddress.id);
+      setFullName(defaultAddress.fullName);
+      setPhone(defaultAddress.phone);
+      setPostalCode(defaultAddress.postalCode);
+      setStreet(defaultAddress.street);
+      setCity(defaultAddress.city);
+      setStateName(defaultAddress.state);
+    } else if (selectedAddrId !== 'custom') {
+      setSelectedAddrId('custom');
+      setFullName(displayName || user?.displayName || '');
+      setPhone('');
+      setPostalCode('');
+      setStreet('');
+      setCity('');
+      setStateName('');
+    } else {
+      const nextName = displayName || user?.displayName || '';
+      if (nextName) {
+        setFullName((prev) => prev || nextName);
+      }
+    }
+  }, [checkoutOpen, defaultAddress, displayName, user, confirmedOrderId, selectedAddrId]);
 
   const orderItems: OrderItem[] = [];
   for (const entry of cart) {
@@ -86,8 +129,12 @@ export const CheckoutDialog: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (orderItems.length === 0 || subtotal <= 0) {
-      setErrorMsg('Your shopping bag is empty.');
+    if (orderItems.length === 0) {
+      setErrorMsg('Your shopping bag is empty. Please add an item before placing an order.');
+      return;
+    }
+    if (subtotal <= 0) {
+      setErrorMsg('Order total must be greater than ₹0 to place an order.');
       return;
     }
     if (!user || !configured) {
@@ -242,7 +289,10 @@ export const CheckoutDialog: React.FC = () => {
                 autoComplete="name"
                 maxLength={120}
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  hasUserEditedRef.current = true;
+                  setFullName(e.target.value);
+                }}
                 required
               />
             </div>
@@ -261,7 +311,10 @@ export const CheckoutDialog: React.FC = () => {
                   maxLength={30}
                   placeholder="+91 98765 43210"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => {
+                    hasUserEditedRef.current = true;
+                    setPhone(e.target.value);
+                  }}
                   required
                 />
               </div>
@@ -277,7 +330,10 @@ export const CheckoutDialog: React.FC = () => {
                   autoComplete="postal-code"
                   maxLength={20}
                   value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value)}
+                  onChange={(e) => {
+                    hasUserEditedRef.current = true;
+                    setPostalCode(e.target.value);
+                  }}
                   required
                 />
               </div>
@@ -294,7 +350,10 @@ export const CheckoutDialog: React.FC = () => {
                 autoComplete="street-address"
                 maxLength={250}
                 value={street}
-                onChange={(e) => setStreet(e.target.value)}
+                onChange={(e) => {
+                  hasUserEditedRef.current = true;
+                  setStreet(e.target.value);
+                }}
                 required
               />
             </div>
@@ -311,7 +370,10 @@ export const CheckoutDialog: React.FC = () => {
                   autoComplete="address-level2"
                   maxLength={100}
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  onChange={(e) => {
+                    hasUserEditedRef.current = true;
+                    setCity(e.target.value);
+                  }}
                   required
                 />
               </div>
@@ -326,15 +388,33 @@ export const CheckoutDialog: React.FC = () => {
                   autoComplete="address-level1"
                   maxLength={100}
                   value={stateName}
-                  onChange={(e) => setStateName(e.target.value)}
+                  onChange={(e) => {
+                    hasUserEditedRef.current = true;
+                    setStateName(e.target.value);
+                  }}
                   required
                 />
               </div>
             </div>
 
-            <p className={`status-text ${errorMsg ? 'is-error' : ''}`} role="status" aria-live="polite">
-              {errorMsg}
-            </p>
+            {(() => {
+              const bagValidation =
+                orderItems.length === 0
+                  ? 'Your shopping bag is empty. Please add an item before placing an order.'
+                  : subtotal <= 0
+                    ? 'Order total must be greater than ₹0 to place an order.'
+                    : '';
+              const activeStatus = errorMsg || bagValidation;
+              return (
+                <p
+                  className={`status-text ${activeStatus ? 'is-error' : ''}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {activeStatus}
+                </p>
+              );
+            })()}
 
             <button type="submit" className="btn btn-primary btn-full" disabled={submitting}>
               {submitting ? 'Placing order...' : `Place Order — ${formatINR(subtotal)}`}
