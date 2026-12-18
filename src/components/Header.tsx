@@ -286,17 +286,19 @@ export const Header: React.FC = () => {
                 {user ? `Profile (${firstName})` : 'Sign In'}
               </button>
             </li>
-            <li>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate('admin');
-                }}
-              >
-                Admin Console
-              </button>
-            </li>
+            {isAdmin ? (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    navigate('admin');
+                  }}
+                >
+                  Admin Console
+                </button>
+              </li>
+            ) : null}
           </ul>
         </nav>
       </NativeDialog>

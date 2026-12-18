@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { PAIRINGS } from '../data/starterProducts';
+import { FREE_SHIPPING_THRESHOLD, PAIRINGS } from '../data/starterProducts';
 import { useStore } from '../context/StoreContext';
+import { formatFirebaseError, isConfigured, subscribeNewsletter } from '../lib/firebase';
 import { formatINR } from '../lib/format';
 
 export const TrustStrip: React.FC = () => (
@@ -15,7 +16,7 @@ export const TrustStrip: React.FC = () => (
         </svg>
         <div>
           <strong>Express Shipping</strong>
-          Complimentary over ₹250
+          Complimentary over {formatINR(FREE_SHIPPING_THRESHOLD)}
         </div>
       </div>
 
@@ -266,15 +267,33 @@ export const PairingsSection: React.FC = () => {
 export const NewsletterSection: React.FC = () => {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !email.includes('@')) {
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes('@')) {
       setStatus('Please enter a valid email address.');
       return;
     }
-    setStatus(`Registered ${email.trim()} for early access drops.`);
-    setEmail('');
+
+    if (!isConfigured()) {
+      setStatus(`Registered ${trimmed} (preview mode — connect Firebase to save signups).`);
+      setEmail('');
+      return;
+    }
+
+    setSubmitting(true);
+    setStatus('Submitting...');
+    try {
+      const savedEmail = await subscribeNewsletter(trimmed);
+      setStatus(`Registered ${savedEmail} for early access drops.`);
+      setEmail('');
+    } catch (err) {
+      setStatus(formatFirebaseError(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -300,10 +319,11 @@ export const NewsletterSection: React.FC = () => {
               placeholder="Enter your email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              disabled={submitting}
               required
             />
-            <button type="submit" className="btn btn-light">
-              Join
+            <button type="submit" className="btn btn-light" disabled={submitting}>
+              {submitting ? 'Joining...' : 'Join'}
             </button>
             <p className="newsletter-status" role="status" aria-live="polite">
               {status}
@@ -316,8 +336,16 @@ export const NewsletterSection: React.FC = () => {
 };
 
 export const Footer: React.FC = () => {
-  const { navigate, jumpToCategory, setCartOpen, setWishlistOpen, setSearchOpen, themePref, setThemePreference } =
-    useStore();
+  const {
+    isAdmin,
+    navigate,
+    jumpToCategory,
+    setCartOpen,
+    setWishlistOpen,
+    setSearchOpen,
+    themePref,
+    setThemePreference,
+  } = useStore();
 
   return (
     <footer className="site-footer">
@@ -390,11 +418,13 @@ export const Footer: React.FC = () => {
                   Search Catalog
                 </button>
               </li>
-              <li>
-                <button type="button" onClick={() => navigate('admin')}>
-                  Admin Console
-                </button>
-              </li>
+              {isAdmin ? (
+                <li>
+                  <button type="button" onClick={() => navigate('admin')}>
+                    Admin Console
+                  </button>
+                </li>
+              ) : null}
             </ul>
           </div>
 

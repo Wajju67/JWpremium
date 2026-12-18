@@ -273,7 +273,7 @@ export const Hero: React.FC = () => {
               aria-roledescription={hasMultiple && !isClone ? 'slide' : undefined}
               aria-label={hasMultiple && !isClone ? `${realIdx + 1} of ${slides.length}` : undefined}
               aria-hidden={isClone ? true : undefined}
-              {...(isClone ? ({ inert: '' } as Record<string, string>) : {})}
+              inert={isClone}
             >
               <div className="container hero-split">
                 <div className="hero-copy-col">

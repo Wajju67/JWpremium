@@ -1,0 +1,64 @@
+import React from 'react';
+import { formatINR, formatOrderDate } from '../../lib/format';
+import type { OrderRecord } from '../../types';
+
+interface OrdersTabProps {
+  orders: OrderRecord[];
+  ordersLoading: boolean;
+  ordersError: string;
+  onShopCollection: () => void;
+}
+
+export const OrdersTab: React.FC<OrdersTabProps> = ({
+  orders,
+  ordersLoading,
+  ordersError,
+  onShopCollection,
+}) => {
+  return (
+    <>
+      <span className="kicker">Order History ({orders.length})</span>
+      <h2 className="section-heading" style={{ fontSize: '22px', marginBottom: '14px' }}>
+        Recent Orders
+      </h2>
+
+      {ordersLoading ? (
+        <p className="product-sub">Loading orders...</p>
+      ) : ordersError ? (
+        <p className="status-text is-error">{ordersError}</p>
+      ) : orders.length === 0 ? (
+        <div className="profile-card empty-state" style={{ paddingBlock: '36px' }}>
+          <p style={{ marginBottom: '16px' }}>No orders placed yet.</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onShopCollection}>
+            Shop Collection
+          </button>
+        </div>
+      ) : (
+        <div className="orders-stack" style={{ maxHeight: 'none' }}>
+          {orders.map((order) => (
+            <article key={order.id} className="order-card">
+              <div className="order-card-head">
+                <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>
+                  #{order.id.slice(0, 8).toUpperCase()}
+                </strong>
+                <span className="order-pill">{order.status}</span>
+              </div>
+              <div className="product-sub" style={{ marginBottom: '6px' }}>
+                {formatOrderDate(order.createdMillis)}
+                {order.shippingAddress?.city
+                  ? ` · ${order.shippingAddress.city}, ${order.shippingAddress.postalCode}`
+                  : ''}
+              </div>
+              <p style={{ fontSize: '13px', margin: '0 0 6px' }}>
+                {order.items.map((i) => `${i.qty}× ${i.name} (${i.variant})`).join(', ')}
+              </p>
+              <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '14px' }}>
+                {formatINR(order.subtotal)}
+              </strong>
+            </article>
+          ))}
+        </div>
+      )}
+    </>
+  );
+};

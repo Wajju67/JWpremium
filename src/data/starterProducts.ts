@@ -1,7 +1,9 @@
 import type { AnnouncementContent, HeroContent, HeroSlide, Pairing, Product } from '../types';
 
+export const FREE_SHIPPING_THRESHOLD = 15000;
+
 export const DEFAULT_ANNOUNCEMENT: AnnouncementContent = {
-  text: 'Complimentary express shipping on orders over ₹250 · Jackets & Horology',
+  text: 'Complimentary express shipping on orders over ₹15,000 · Jackets & Horology',
   backgroundColor: '',
   textColor: '',
   visible: true,
@@ -76,7 +78,7 @@ export const STARTER_PRODUCTS: Product[] = [
     badge: 'Bestseller',
     name: 'Noir Atelier Moto Jacket',
     subtitle: 'Full-Grain Calfskin · Brushed Hardware',
-    price: 420,
+    price: 16800,
     stockStatus: 'in_stock',
     stockCount: 14,
     image: 'images/jw-jacket-1.jpg',
@@ -100,7 +102,7 @@ export const STARTER_PRODUCTS: Product[] = [
     badge: 'Signature',
     name: 'Chrono-01 Steel Black',
     subtitle: '40mm · Sapphire Crystal · Automatic',
-    price: 540,
+    price: 21600,
     stockStatus: 'in_stock',
     stockCount: 10,
     image: 'images/jw-watch-1.jpg',
@@ -124,7 +126,7 @@ export const STARTER_PRODUCTS: Product[] = [
     badge: 'New Arrival',
     name: 'Savile Camel Wool Overcoat',
     subtitle: 'Virgin Wool & Cashmere · Tailored Fit',
-    price: 385,
+    price: 15400,
     stockStatus: 'in_stock',
     stockCount: 12,
     image: 'images/jw-jacket-2.jpg',
@@ -148,7 +150,7 @@ export const STARTER_PRODUCTS: Product[] = [
     badge: 'Limited',
     name: 'Aurelia Sunburst Dress Watch',
     subtitle: '38mm · Warm Bronze · Cognac Leather',
-    price: 460,
+    price: 18400,
     stockStatus: 'low_stock',
     stockCount: 3,
     image: 'images/jw-watch-2.jpg',
@@ -172,7 +174,7 @@ export const STARTER_PRODUCTS: Product[] = [
     badge: 'All-Weather',
     name: 'Highland Waxed Field Jacket',
     subtitle: 'Water-Resistant Waxed Cotton · 4-Pocket',
-    price: 295,
+    price: 11800,
     stockStatus: 'in_stock',
     stockCount: 18,
     image: 'images/jw-jacket-3.jpg',
@@ -196,7 +198,7 @@ export const STARTER_PRODUCTS: Product[] = [
     badge: 'Explorer',
     name: 'Meridian Field GMT',
     subtitle: '40mm · Brushed Titanium · Olive Dial',
-    price: 495,
+    price: 19800,
     stockStatus: 'in_stock',
     stockCount: 9,
     image: 'images/jw-watch-3.jpg',
@@ -220,7 +222,7 @@ export const STARTER_PRODUCTS: Product[] = [
     badge: 'Soft Touch',
     name: 'Verona Espresso Suede Bomber',
     subtitle: 'Velvet Goat Suede · Ribbed Knit Trim',
-    price: 360,
+    price: 14400,
     stockStatus: 'in_stock',
     stockCount: 11,
     image: 'images/jw-jacket-4.jpg',
@@ -244,7 +246,7 @@ export const STARTER_PRODUCTS: Product[] = [
     badge: 'Mechanical',
     name: 'Eclipse Gunmetal Automatic',
     subtitle: '41mm · Smoked Dial · 48h Power Reserve',
-    price: 590,
+    price: 23600,
     stockStatus: 'in_stock',
     stockCount: 7,
     image: 'images/jw-watch-4.jpg',
@@ -271,8 +273,8 @@ export const PAIRINGS: Pairing[] = [
     description:
       'Sharp full-grain black calfskin paired with brushed 316L steel for an effortless monochrome silhouette.',
     productIds: ['jacket-moto-black', 'watch-chrono-steel'],
-    bundlePrice: 890,
-    originalPrice: 960,
+    bundlePrice: 35600,
+    originalPrice: 38400,
   },
   {
     id: 'pairing-heritage',
@@ -281,7 +283,7 @@ export const PAIRINGS: Pairing[] = [
     description:
       'Cashmere-blend camel tailoring complemented by warm bronze tones and a hand-stitched cognac strap.',
     productIds: ['jacket-overcoat-camel', 'watch-dress-rose'],
-    bundlePrice: 785,
-    originalPrice: 845,
+    bundlePrice: 31400,
+    originalPrice: 33800,
   },
 ];

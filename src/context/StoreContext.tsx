@@ -70,24 +70,31 @@ function removeStorage(key: string): void {
 
 function detectInitialRoute(): RouteView {
   const hash = window.location.hash.toLowerCase();
-  const path = window.location.pathname.toLowerCase();
-  if (hash.startsWith('#/admin') || path.endsWith('/admin') || path.endsWith('/admin.html')) {
-    return 'admin';
+  const path = window.location.pathname;
+  const lowerPath = path.toLowerCase();
+
+  if (hash.startsWith('#/admin')) return 'admin';
+  if (hash.startsWith('#/profile')) return 'profile';
+  if (hash.startsWith('#/login') || hash.startsWith('#/account')) return 'account';
+
+  const normalizeDirectPath = (view: Exclude<RouteView, 'store'>, hashRoute: string): RouteView => {
+    const basePath = path.replace(/\/(?:admin|profile|login|account)(?:\.html)?\/?$/i, '/');
+    try {
+      window.history.replaceState(null, '', `${basePath}${window.location.search}${hashRoute}`);
+    } catch {
+      // Ignore history restrictions
+    }
+    return view;
+  };
+
+  if (/\/admin(?:\.html)?\/?$/.test(lowerPath)) {
+    return normalizeDirectPath('admin', '#/admin');
   }
-  if (
-    hash.startsWith('#/profile') ||
-    path.endsWith('/profile') ||
-    path.endsWith('/profile.html')
-  ) {
-    return 'profile';
+  if (/\/profile(?:\.html)?\/?$/.test(lowerPath)) {
+    return normalizeDirectPath('profile', '#/profile');
   }
-  if (
-    hash.startsWith('#/login') ||
-    hash.startsWith('#/account') ||
-    path.endsWith('/login') ||
-    path.endsWith('/login.html')
-  ) {
-    return 'account';
+  if (/\/(?:login|account)(?:\.html)?\/?$/.test(lowerPath)) {
+    return normalizeDirectPath('account', '#/login');
   }
   return 'store';
 }

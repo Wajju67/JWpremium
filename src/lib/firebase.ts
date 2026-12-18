@@ -20,6 +20,7 @@ import {
   updateDoc,
   deleteDoc,
   collection,
+  addDoc,
   query,
   where,
   limit,
@@ -1121,7 +1122,7 @@ export async function saveAnnouncementContent(
   const { db: firestore } = requireReady();
   const cleanText =
     clampString(input.text || '', 180) ||
-    'Complimentary express shipping on orders over ₹250 · Jackets & Horology';
+    'Complimentary express shipping on orders over ₹15,000 · Jackets & Horology';
   if (input.visible !== false && !clampString(input.text || '', 180)) {
     throw new Error('Announcement text cannot be empty.');
   }
@@ -1141,4 +1142,17 @@ export async function saveAnnouncementContent(
 export async function resetAnnouncementContent(): Promise<void> {
   const { db: firestore } = requireReady();
   await deleteDoc(doc(firestore, 'siteContent', 'announcement'));
+}
+
+export async function subscribeNewsletter(email: string): Promise<string> {
+  const { db: firestore } = requireReady();
+  const normalized = clampString(email, 200).toLowerCase();
+  if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(normalized)) {
+    throw new Error('Please enter a valid email address.');
+  }
+  await addDoc(collection(firestore, 'newsletter'), {
+    email: normalized,
+    createdAt: serverTimestamp(),
+  });
+  return normalized;
 }

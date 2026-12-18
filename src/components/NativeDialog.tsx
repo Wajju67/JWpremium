@@ -85,7 +85,7 @@ export const NativeDialog: React.FC<NativeDialogProps> = ({
     >
       <div className="dialog-shell">
         <div className="dialog-header">
-          <h1 id={titleId}>{title}</h1>
+          <h2 id={titleId}>{title}</h2>
           <form method="dialog">
             <button type="submit" className="dialog-close" aria-label={`Close ${title}`}>
               &times;

@@ -1,10 +1,8 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
-import { PAIRINGS } from '../data/starterProducts';
+import { FREE_SHIPPING_THRESHOLD, PAIRINGS } from '../data/starterProducts';
 import { calculateBagTotals, formatINR, getVariantPrice } from '../lib/format';
 import { NativeDialog } from './NativeDialog';
-
-const FREE_SHIPPING_THRESHOLD = 250;
 
 export const CartDrawer: React.FC = () => {
   const {

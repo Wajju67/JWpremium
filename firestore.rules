@@ -110,6 +110,15 @@ rules_version = '2';
 //   are restricted exclusively to verified admins on the `hero` and
 //   `announcement` documents.
 //
+// Collection: newsletter
+// Document ID: {signupId} (auto-generated ID)
+// Fields:
+//   - email: string (required, 5..200 chars, valid email format)
+//   - createdAt: timestamp (required)
+//   Note: Publicly writable (`create` only) for storefront newsletter signups,
+//   readable only by verified admins (`isAdmin()`), and updates/deletes denied
+//   to prevent tampering or email enumeration.
+//
 // ============================================================================
 
 service cloud.firestore {
@@ -839,6 +848,15 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    // Validate storefront newsletter signup schema, types, and bounds
+    function isValidNewsletterSignup(data) {
+      return hasOnlyAllowedFields(data, ['email', 'createdAt']) &&
+             hasRequiredFields(data, ['email', 'createdAt']) &&
+             isValidString(data.email, 5, 200) &&
+             isValidEmail(data.email) &&
+             data.createdAt is timestamp;
+    }
+
     // ========================================================================
     // Collection Rules
     // ========================================================================
@@ -916,6 +934,17 @@ service cloud.firestore {
                                 (docId == 'announcement' && isValidAnnouncementContent(request.resource.data)));
 
       allow delete: if isAdmin() && (docId == 'hero' || docId == 'announcement');
+    }
+
+    // Storefront newsletter signups (contains PII: email)
+    // Publicly writable (create only) for storefront visitors; readable only by verified admins.
+    // Updates and deletes are denied to prevent tampering or email enumeration.
+    match /newsletter/{signupId} {
+      allow read: if isAdmin();
+
+      allow create: if isValidNewsletterSignup(request.resource.data);
+
+      allow update, delete: if false;
     }
 
     // ========================================================================
