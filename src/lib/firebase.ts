@@ -831,6 +831,10 @@ export async function upsertProduct(
   const productRef = doc(firestore, 'products', docId);
 
   if (isNew) {
+    const existingSnap = await getDoc(productRef);
+    if (existingSnap.exists()) {
+      throw new Error('A product with this ID already exists.');
+    }
     await setDoc(productRef, {
       ...clean,
       createdAt: serverTimestamp(),

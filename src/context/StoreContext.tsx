@@ -125,6 +125,7 @@ interface StoreContextValue {
   deleteAddress: (addressId: string) => Promise<void>;
   setDefaultAddress: (addressId: string) => Promise<void>;
   products: Product[];
+  hasCloudCatalog: boolean;
   catalogLoaded: boolean;
   hero: HeroContent;
   announcement: AnnouncementContent;
@@ -172,6 +173,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const [products, setProducts] = useState<Product[]>(STARTER_PRODUCTS);
+  const [hasCloudCatalog, setHasCloudCatalog] = useState(false);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [hero, setHero] = useState<HeroContent>(DEFAULT_HERO);
   const [announcement, setAnnouncement] = useState<AnnouncementContent>(() =>
@@ -417,6 +419,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const unsubProducts = subscribeCatalogProducts(
       (items) => {
+        setHasCloudCatalog(items.length > 0);
         setProducts(items.length > 0 ? items : STARTER_PRODUCTS);
         setCatalogLoaded(true);
       },
@@ -792,6 +795,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       deleteAddress,
       setDefaultAddress,
       products,
+      hasCloudCatalog,
       catalogLoaded,
       hero,
       announcement,
@@ -840,6 +844,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       deleteAddress,
       setDefaultAddress,
       products,
+      hasCloudCatalog,
       catalogLoaded,
       hero,
       announcement,
