@@ -103,6 +103,7 @@ export const CatalogSection: React.FC = () => {
             </label>
             <select
               id="catalog-sort"
+              name="catalog-sort"
               className="control-select"
               value={sortBy}
               onChange={(e) =>
@@ -115,6 +116,23 @@ export const CatalogSection: React.FC = () => {
             </select>
           </div>
         </div>
+
+        {(queryText.trim() !== '' || activeCategory !== 'all') && visibleProducts.length > 0 ? (
+          <div className="catalog-results-meta" aria-live="polite">
+            <span>
+              Showing {visibleProducts.length} of {products.length} pieces
+            </span>
+            {queryText.trim() !== '' ? (
+              <button
+                type="button"
+                className="link-muted"
+                onClick={() => setQueryText('')}
+              >
+                Clear search
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         {visibleProducts.length === 0 ? (
           <div className="empty-state">

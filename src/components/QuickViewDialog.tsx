@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../context/StoreContext';
+import { PAIRINGS } from '../data/starterProducts';
 import { formatINR, getProductPriceRange, getVariantPrice } from '../lib/format';
 import { NativeDialog } from './NativeDialog';
 
@@ -7,6 +8,7 @@ export const QuickViewDialog: React.FC = () => {
   const {
     products,
     quickViewProductId,
+    openQuickView,
     closeQuickView,
     addToCart,
     setCartOpen,
@@ -21,12 +23,14 @@ export const QuickViewDialog: React.FC = () => {
   const [selectedVariant, setSelectedVariant] = useState('');
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [fitGuideOpen, setFitGuideOpen] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
 
   useEffect(() => {
     if (productId) {
       setSelectedVariant(firstVariant);
       setActivePhotoIndex(0);
       setFitGuideOpen(false);
+      setZoomed(false);
     }
   }, [productId, firstVariant]);
 
@@ -35,7 +39,24 @@ export const QuickViewDialog: React.FC = () => {
       ? product.images
       : [product.image]
     : [];
-  const activeImage = gallery[activePhotoIndex] || gallery[0] || 'images/jw-jacket-1.webp';
+  const safePhotoIndex = activePhotoIndex < gallery.length ? activePhotoIndex : 0;
+  const activeImage = gallery[safePhotoIndex] || gallery[0] || 'images/jw-jacket-1.webp';
+
+  const activePairing = product
+    ? PAIRINGS.find((pair) => pair.productIds.includes(product.id)) || null
+    : null;
+  const partnerId = activePairing
+    ? activePairing.productIds.find((id) => id !== product?.id) || null
+    : null;
+  const partnerProduct = partnerId ? products.find((p) => p.id === partnerId) || null : null;
+  const pairingSavings =
+    activePairing ? Math.max(0, activePairing.originalPrice - activePairing.bundlePrice) : 0;
+
+  const stepPhoto = (delta: number) => {
+    if (gallery.length <= 1) return;
+    setZoomed(false);
+    setActivePhotoIndex((prev) => (prev + delta + gallery.length) % gallery.length);
+  };
 
   const isSaved = product ? wishlist.includes(product.id) : false;
   const isOut = product
@@ -89,8 +110,55 @@ export const QuickViewDialog: React.FC = () => {
       {product ? (
         <div className="qv-grid">
           <div>
-            <div className="qv-media-main">
-              <img src={activeImage} alt={product.name} width={600} height={800} />
+            <div
+              className={`qv-media-main ${zoomed ? 'is-zoomed' : ''}`}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  stepPhoto(-1);
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  stepPhoto(1);
+                }
+              }}
+            >
+              <button
+                type="button"
+                className="qv-media-zoom-btn"
+                aria-pressed={zoomed}
+                aria-label={zoomed ? 'Reset image zoom' : 'Zoom in on product image'}
+                onClick={() => setZoomed((z) => !z)}
+              >
+                <img src={activeImage} alt={product.name} width={600} height={800} />
+              </button>
+
+              {gallery.length > 1 ? (
+                <>
+                  <button
+                    type="button"
+                    className="qv-gallery-nav qv-gallery-nav--prev"
+                    aria-label="Previous angle"
+                    onClick={() => stepPhoto(-1)}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <polyline points="15 18 9 12 15 6" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="qv-gallery-nav qv-gallery-nav--next"
+                    aria-label="Next angle"
+                    onClick={() => stepPhoto(1)}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
+                  </button>
+                  <span className="qv-gallery-counter" aria-live="polite">
+                    {safePhotoIndex + 1} / {gallery.length}
+                  </span>
+                </>
+              ) : null}
             </div>
             {gallery.length > 1 ? (
               <div className="qv-thumbs" role="group" aria-label="Product angles">
@@ -98,9 +166,12 @@ export const QuickViewDialog: React.FC = () => {
                   <button
                     key={`${src}-${idx}`}
                     type="button"
-                    className={`qv-thumb-btn ${idx === activePhotoIndex ? 'is-active' : ''}`}
+                    className={`qv-thumb-btn ${idx === safePhotoIndex ? 'is-active' : ''}`}
                     aria-label={`View image ${idx + 1} of ${gallery.length}`}
-                    onClick={() => setActivePhotoIndex(idx)}
+                    onClick={() => {
+                      setZoomed(false);
+                      setActivePhotoIndex(idx);
+                    }}
                   >
                     <img src={src} alt="" width={120} height={160} />
                   </button>
@@ -275,6 +346,25 @@ export const QuickViewDialog: React.FC = () => {
                 Share
               </button>
             </div>
+
+            {activePairing && partnerProduct && pairingSavings > 0 ? (
+              <div className="qv-pairing-nudge">
+                <div>
+                  <span className="qv-pairing-kicker">Signature Pairing</span>
+                  <p>
+                    Pair with <strong>{partnerProduct.name}</strong> to save{' '}
+                    <strong>{formatINR(pairingSavings)}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => openQuickView(partnerProduct.id)}
+                >
+                  View Pair
+                </button>
+              </div>
+            ) : null}
 
             {product.highlights.length > 0 ? (
               <ul className="qv-highlights">

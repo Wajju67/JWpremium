@@ -1,5 +1,45 @@
 import React, { useEffect, useRef } from 'react';
 
+let supportsDisplayTransition: boolean | undefined;
+
+function canTransitionDisplay(): boolean {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+    return false;
+  }
+  const probe = document.createElement('div');
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(probe);
+  void getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return supportsDisplayTransition;
+}
+
+function supportsTopLayerExit(): boolean {
+  return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+}
+
+async function closeTopLayer(dialog: HTMLDialogElement): Promise<void> {
+  if (!dialog.open || dialog.hasAttribute('data-closing')) return;
+  if (!supportsTopLayerExit()) {
+    dialog.setAttribute('data-closing', '');
+    const animations = dialog.getAnimations({ subtree: true });
+    if (animations.length > 0) {
+      await Promise.race([
+        Promise.allSettled(animations.map((a) => a.finished)),
+        new Promise((resolve) => window.setTimeout(resolve, 400)),
+      ]);
+    }
+    if (!dialog.hasAttribute('data-closing')) return;
+    dialog.removeAttribute('data-closing');
+  }
+  if (dialog.open) {
+    dialog.close();
+  }
+}
+
 interface NativeDialogProps {
   open: boolean;
   onClose: () => void;
@@ -25,17 +65,32 @@ export const NativeDialog: React.FC<NativeDialogProps> = ({
     const dialog = ref.current;
     if (!dialog) return;
 
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
+    if (open) {
+      dialog.removeAttribute('data-closing');
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      void closeTopLayer(dialog);
     }
   }, [open]);
 
-  // Progressive enhancement fallback for browsers without native `closedby="any"`
+  // Animate native Esc / closedby="any" exits, plus pointer fallback where closedby is absent
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+    if (!dialog) return;
+
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      void closeTopLayer(dialog);
+    };
+    dialog.addEventListener('cancel', handleCancel);
+
+    if ('closedBy' in HTMLDialogElement.prototype) {
+      return () => {
+        dialog.removeEventListener('cancel', handleCancel);
+      };
+    }
 
     const outside = (e: PointerEvent) => {
       const r = dialog.getBoundingClientRect();
@@ -53,13 +108,14 @@ export const NativeDialog: React.FC<NativeDialogProps> = ({
     };
     const onUp = (e: PointerEvent) => {
       if (pressedOutside && outside(e)) {
-        dialog.close();
+        void closeTopLayer(dialog);
       }
     };
 
     dialog.addEventListener('pointerdown', onDown);
     dialog.addEventListener('pointerup', onUp);
     return () => {
+      dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('pointerdown', onDown);
       dialog.removeEventListener('pointerup', onUp);
     };
@@ -86,11 +142,16 @@ export const NativeDialog: React.FC<NativeDialogProps> = ({
       <div className="dialog-shell">
         <div className="dialog-header">
           <h2 id={titleId}>{title}</h2>
-          <form method="dialog">
-            <button type="submit" className="dialog-close" aria-label={`Close ${title}`}>
-              &times;
-            </button>
-          </form>
+          <button
+            type="button"
+            className="dialog-close"
+            aria-label={`Close ${title}`}
+            onClick={() => {
+              if (ref.current) void closeTopLayer(ref.current);
+            }}
+          >
+            &times;
+          </button>
         </div>
         <div className="dialog-body">{children}</div>
         {footer ? <div className="dialog-footer">{footer}</div> : null}

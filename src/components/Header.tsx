@@ -15,10 +15,12 @@ export const Header: React.FC = () => {
     products,
     cart,
     wishlist,
+    activeCategory,
     jumpToCategory,
     setCartOpen,
     setWishlistOpen,
     setSearchOpen,
+    themePref,
     toggleTheme,
   } = useStore();
 
@@ -78,19 +80,27 @@ export const Header: React.FC = () => {
               <li>
                 <button
                   type="button"
-                  className={route === 'store' ? 'is-active' : undefined}
+                  className={route === 'store' && activeCategory === 'all' ? 'is-active' : undefined}
                   onClick={() => jumpToCategory('all')}
                 >
                   Shop
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => jumpToCategory('jackets')}>
+                <button
+                  type="button"
+                  className={route === 'store' && activeCategory === 'jackets' ? 'is-active' : undefined}
+                  onClick={() => jumpToCategory('jackets')}
+                >
                   Jackets
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => jumpToCategory('watches')}>
+                <button
+                  type="button"
+                  className={route === 'store' && activeCategory === 'watches' ? 'is-active' : undefined}
+                  onClick={() => jumpToCategory('watches')}
+                >
                   Watches
                 </button>
               </li>
@@ -133,7 +143,7 @@ export const Header: React.FC = () => {
 
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn header-theme-btn"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
             >
@@ -308,6 +318,14 @@ export const Header: React.FC = () => {
                 </button>
               </li>
             ) : null}
+            <li>
+              <button
+                type="button"
+                onClick={toggleTheme}
+              >
+                Theme: {themePref === 'dark' ? 'Dark' : themePref === 'light' ? 'Light' : 'Auto'}
+              </button>
+            </li>
           </ul>
         </nav>
       </NativeDialog>

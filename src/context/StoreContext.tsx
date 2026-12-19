@@ -160,6 +160,7 @@ interface StoreContextValue {
   addMultipleToCart: (entries: Array<{ productId: string; variant?: string }>) => boolean;
   updateCartQty: (index: number, delta: number) => void;
   removeCartItem: (index: number) => void;
+  clearCart: () => void;
   clearCartLocalOnly: () => void;
   toggleWishlist: (productId: string) => void;
   quickViewProductId: string | null;
@@ -670,6 +671,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [persistCart]
   );
 
+  const clearCart = useCallback(() => {
+    persistCart([]);
+    showToast('Shopping bag cleared');
+  }, [persistCart, showToast]);
+
   const clearCartLocalOnly = useCallback(() => {
     cartRef.current = [];
     setCart([]);
@@ -831,6 +837,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       addMultipleToCart,
       updateCartQty,
       removeCartItem,
+      clearCart,
       clearCartLocalOnly,
       toggleWishlist,
       quickViewProductId,
@@ -882,6 +889,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       addMultipleToCart,
       updateCartQty,
       removeCartItem,
+      clearCart,
       clearCartLocalOnly,
       toggleWishlist,
       quickViewProductId,

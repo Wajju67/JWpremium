@@ -10,8 +10,10 @@ export const CartDrawer: React.FC = () => {
     cart,
     cartOpen,
     setCartOpen,
+    addToCart,
     updateCartQty,
     removeCartItem,
+    clearCart,
     setCheckoutOpen,
     jumpToCategory,
   } = useStore();
@@ -30,6 +32,23 @@ export const CartDrawer: React.FC = () => {
   const totals = calculateBagTotals(cart, products, PAIRINGS);
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - totals.total);
   const progressPct = Math.min(100, (totals.total / FREE_SHIPPING_THRESHOLD) * 100);
+  const totalQty = validEntries.reduce((sum, item) => sum + item.entry.qty, 0);
+
+  const cartIds = new Set(validEntries.map((item) => item.product.id));
+  const incompletePairing = PAIRINGS.find(
+    (pair) =>
+      pair.productIds.some((id) => cartIds.has(id)) &&
+      pair.productIds.some((id) => !cartIds.has(id))
+  );
+  const suggestedPartnerId = incompletePairing?.productIds.find((id) => !cartIds.has(id)) || null;
+  const suggestedPartner = suggestedPartnerId
+    ? products.find(
+        (p) => p.id === suggestedPartnerId && p.stockStatus !== 'out_of_stock' && p.stockCount > 0
+      ) || null
+    : null;
+  const suggestedSavings = incompletePairing
+    ? Math.max(0, incompletePairing.originalPrice - incompletePairing.bundlePrice)
+    : 0;
 
   return (
     <NativeDialog
@@ -102,50 +121,83 @@ export const CartDrawer: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="cart-list">
-          {validEntries.map(({ entry, idx, product }) => {
-            const unitPrice = getVariantPrice(product, entry.variant);
+        <>
+          <div className="cart-toolbar-row">
+            <span>
+              {totalQty} {totalQty === 1 ? 'item' : 'items'}
+            </span>
+            <button type="button" className="link-muted" onClick={clearCart}>
+              Clear bag
+            </button>
+          </div>
 
-            return (
-              <div key={`${entry.id}-${entry.variant}`} className="cart-item">
-                <img src={product.image} alt={product.name} width={70} height={92} />
-                <div>
-                  <div className="cart-item-top">
-                    <span>{product.name}</span>
-                    <span>{formatINR(unitPrice * entry.qty)}</span>
-                  </div>
-                  <p className="cart-item-variant">{entry.variant}</p>
-                  <div className="cart-item-actions">
-                    <div className="qty-stepper">
+          <div className="cart-list">
+            {validEntries.map(({ entry, idx, product }) => {
+              const unitPrice = getVariantPrice(product, entry.variant);
+
+              return (
+                <div key={`${entry.id}-${entry.variant}`} className="cart-item">
+                  <img src={product.image} alt={product.name} width={70} height={92} />
+                  <div>
+                    <div className="cart-item-top">
+                      <span>{product.name}</span>
+                      <span>{formatINR(unitPrice * entry.qty)}</span>
+                    </div>
+                    <p className="cart-item-variant">
+                      {entry.variant}
+                      {entry.qty > 1 ? ` · ${formatINR(unitPrice)} × ${entry.qty}` : ''}
+                    </p>
+                    <div className="cart-item-actions">
+                      <div className="qty-stepper">
+                        <button
+                          type="button"
+                          aria-label={`Decrease quantity for ${product.name}`}
+                          onClick={() => updateCartQty(idx, -1)}
+                        >
+                          &minus;
+                        </button>
+                        <span>{entry.qty}</span>
+                        <button
+                          type="button"
+                          aria-label={`Increase quantity for ${product.name}`}
+                          onClick={() => updateCartQty(idx, 1)}
+                        >
+                          +
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        aria-label={`Decrease quantity for ${product.name}`}
-                        onClick={() => updateCartQty(idx, -1)}
+                        className="link-muted"
+                        onClick={() => removeCartItem(idx)}
                       >
-                        &minus;
-                      </button>
-                      <span>{entry.qty}</span>
-                      <button
-                        type="button"
-                        aria-label={`Increase quantity for ${product.name}`}
-                        onClick={() => updateCartQty(idx, 1)}
-                      >
-                        +
+                        Remove
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      className="link-muted"
-                      onClick={() => removeCartItem(idx)}
-                    >
-                      Remove
-                    </button>
                   </div>
                 </div>
+              );
+            })}
+          </div>
+
+          {suggestedPartner && suggestedSavings > 0 ? (
+            <div className="cart-pairing-nudge">
+              <div>
+                <span className="qv-pairing-kicker">Complete the Pairing</span>
+                <p>
+                  Add <strong>{suggestedPartner.name}</strong> to unlock{' '}
+                  <strong>{formatINR(suggestedSavings)}</strong> bundle savings.
+                </p>
               </div>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => addToCart(suggestedPartner.id)}
+              >
+                + Add ({formatINR(getVariantPrice(suggestedPartner, suggestedPartner.variants[0]))})
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
     </NativeDialog>
   );
