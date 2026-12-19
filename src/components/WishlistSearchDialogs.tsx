@@ -12,6 +12,7 @@ export const WishlistDialog: React.FC = () => {
     addToCart,
     setCartOpen,
     toggleWishlist,
+    openQuickView,
     user,
     navigate,
   } = useStore();
@@ -39,6 +40,7 @@ export const WishlistDialog: React.FC = () => {
               const range = getProductPriceRange(product);
               const isSoldOut =
                 product.stockStatus === 'out_of_stock' || product.stockCount <= 0;
+              const hasMultipleVariants = product.variants.length > 1;
               return (
                 <div key={product.id} className="cart-item">
                   <img src={product.image} alt={product.name} width={70} height={92} />
@@ -57,12 +59,24 @@ export const WishlistDialog: React.FC = () => {
                         disabled={isSoldOut}
                         onClick={() => {
                           if (isSoldOut) return;
+                          if (hasMultipleVariants) {
+                            setWishlistOpen(false);
+                            openQuickView(product.id);
+                            return;
+                          }
                           addToCart(product.id);
+                          toggleWishlist(product.id);
                           setWishlistOpen(false);
                           setCartOpen(true);
                         }}
                       >
-                        {isSoldOut ? 'Sold Out' : 'Move to Bag'}
+                        {isSoldOut
+                          ? 'Sold Out'
+                          : hasMultipleVariants
+                            ? product.category === 'jackets'
+                              ? 'Select Size'
+                              : 'Select Option'
+                            : 'Move to Bag'}
                       </button>
                       <button
                         type="button"

@@ -1561,6 +1561,14 @@
     color: var(--ink-secondary);
   }
 
+  .empty-inline {
+    padding: 16px;
+    border-radius: var(--radius-md);
+    border: 1px dashed var(--border-strong);
+    background-color: var(--bg-surface);
+    color: var(--ink-secondary);
+  }
+
   .search-results {
     display: grid;
     gap: 10px;

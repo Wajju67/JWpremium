@@ -32,18 +32,23 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
         : `${product.variants.length} options`
       : null;
 
+  const hasMultipleVariants = product.variants.length > 1;
+
   const handleQuickAdd = () => {
-    addToCart(product.id);
-    if (!isOut) {
-      setJustAdded(true);
-      if (addedTimerRef.current !== null) {
-        window.clearTimeout(addedTimerRef.current);
-      }
-      addedTimerRef.current = window.setTimeout(() => {
-        setJustAdded(false);
-        addedTimerRef.current = null;
-      }, 1200);
+    if (isOut) return;
+    if (hasMultipleVariants) {
+      openQuickView(product.id);
+      return;
     }
+    addToCart(product.id);
+    setJustAdded(true);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      setJustAdded(false);
+      addedTimerRef.current = null;
+    }, 1200);
   };
 
   return (
@@ -113,7 +118,15 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
             disabled={isOut}
             onClick={handleQuickAdd}
           >
-            {isOut ? 'Sold Out' : justAdded ? 'Added \u2713' : 'Add to Bag'}
+            {isOut
+              ? 'Sold Out'
+              : justAdded
+                ? 'Added \u2713'
+                : hasMultipleVariants
+                  ? product.category === 'jackets'
+                    ? 'Select Size'
+                    : 'Select Option'
+                  : 'Add to Bag'}
           </button>
           <button
             type="button"

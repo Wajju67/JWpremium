@@ -7,6 +7,7 @@ import {
   isConfigured,
   type CreateOrderResult,
 } from '../lib/firebase';
+import { isValidIndianPinCode, isValidPhoneNumber } from '../lib/addresses';
 import { calculateBagTotals, formatINR, getVariantPrice } from '../lib/format';
 import {
   buildUpiUri,
@@ -217,6 +218,16 @@ export const CheckoutDialog: React.FC = () => {
     }
     if (bagTotal <= 0) {
       setErrorMsg('Order total must be greater than ₹0 to place an order.');
+      return;
+    }
+    if (!isValidPhoneNumber(phone)) {
+      setErrorMsg('Please enter a valid phone number (10–15 digits).');
+      document.getElementById('co-phone')?.focus();
+      return;
+    }
+    if (!isValidIndianPinCode(postalCode)) {
+      setErrorMsg('Please enter a valid 6-digit Indian PIN code.');
+      document.getElementById('co-postal')?.focus();
       return;
     }
     if (noPaymentMethodAvailable) {

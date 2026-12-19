@@ -1,4 +1,5 @@
 import { PAIRINGS, STARTER_PRODUCTS } from '../../src/data/starterProducts';
+import { isValidIndianPinCode, isValidPhoneNumber } from '../../src/lib/addresses';
 import { buildAuthoritativeOrder, type RequestedOrderLine } from '../../src/lib/order';
 import {
   DEFAULT_PAYMENT_SETTINGS,
@@ -112,6 +113,14 @@ function validateShippingAddress(raw: unknown): ShippingAddress {
     !address.postalCode
   ) {
     throw new HttpError(400, 'Please fill in all required shipping address fields.');
+  }
+
+  if (!isValidPhoneNumber(address.phone)) {
+    throw new HttpError(400, 'Please enter a valid phone number (10–15 digits).');
+  }
+
+  if (!isValidIndianPinCode(address.postalCode)) {
+    throw new HttpError(400, 'Please enter a valid 6-digit Indian PIN code.');
   }
 
   return address;

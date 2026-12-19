@@ -141,37 +141,8 @@ function sanitizeWishlist(wishlist: string[]): string[] {
   ].slice(0, 100);
 }
 
-export function sanitizeSavedAddresses(addresses: SavedAddress[]): SavedAddress[] {
-  if (!Array.isArray(addresses)) return [];
-  const cleaned = addresses
-    .slice(0, 10)
-    .filter(
-      (entry) =>
-        entry &&
-        typeof entry === 'object' &&
-        typeof entry.street === 'string' &&
-        entry.street.trim().length > 0
-    )
-    .map((entry, idx) => ({
-      id: clampString(entry.id, 60) || `addr-${idx + 1}`,
-      label: clampString(entry.label, 40) || 'Address',
-      fullName: clampString(entry.fullName || '', 120),
-      phone: clampString(entry.phone || '', 30),
-      street: clampString(entry.street || '', 250),
-      city: clampString(entry.city || '', 100),
-      state: clampString(entry.state || '', 100),
-      postalCode: clampString(entry.postalCode || '', 20),
-      isDefault: Boolean(entry.isDefault),
-    }));
-
-  if (cleaned.length > 0) {
-    let defaultIdx = cleaned.findIndex((a) => a.isDefault);
-    if (defaultIdx === -1) defaultIdx = 0;
-    return cleaned.map((a, idx) => ({ ...a, isDefault: idx === defaultIdx }));
-  }
-
-  return cleaned;
-}
+export { sanitizeSavedAddresses } from './addresses';
+import { sanitizeSavedAddresses } from './addresses';
 
 function mergeCarts(remoteCart: CartItem[], localCart: CartItem[]): CartItem[] {
   const merged = sanitizeCart(remoteCart).map((item) => ({ ...item }));
@@ -892,7 +863,12 @@ export async function updateProductFields(
     if (!Number.isFinite(parsedCount) || parsedCount < 0) {
       throw new Error('Stock quantity must be 0 or greater.');
     }
-    updatePayload.stockCount = Math.min(100000, Math.floor(parsedCount));
+    const nextCount = Math.min(100000, Math.floor(parsedCount));
+    updatePayload.stockCount = nextCount;
+    if (!('stockStatus' in patch)) {
+      updatePayload.stockStatus =
+        nextCount <= 0 ? 'out_of_stock' : nextCount <= 3 ? 'low_stock' : 'in_stock';
+    }
   }
   if ('stockStatus' in patch) {
     updatePayload.stockStatus = normalizeStockStatus(

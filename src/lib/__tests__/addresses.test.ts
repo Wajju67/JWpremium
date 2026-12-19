@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { SavedAddress } from '../../types';
-import { sanitizeSavedAddresses } from '../firebase';
+import {
+  isValidIndianPinCode,
+  isValidPhoneNumber,
+  sanitizeSavedAddresses,
+} from '../addresses';
 
 describe('sanitizeSavedAddresses', () => {
   it('filters invalid entries, caps at 10, and ensures exactly one default address', () => {
@@ -74,5 +78,23 @@ describe('sanitizeSavedAddresses', () => {
 
     const cleaned = sanitizeSavedAddresses(raw);
     expect(cleaned.map((a) => a.isDefault)).toEqual([true, false]);
+  });
+});
+
+describe('shipping address validators', () => {
+  it('validates 6-digit Indian PIN codes', () => {
+    expect(isValidIndianPinCode('560001')).toBe(true);
+    expect(isValidIndianPinCode('110011')).toBe(true);
+    expect(isValidIndianPinCode('056001')).toBe(false);
+    expect(isValidIndianPinCode('56001')).toBe(false);
+    expect(isValidIndianPinCode('56000A')).toBe(false);
+  });
+
+  it('validates phone numbers with 10 to 15 digits', () => {
+    expect(isValidPhoneNumber('+91 98765 43210')).toBe(true);
+    expect(isValidPhoneNumber('9876543210')).toBe(true);
+    expect(isValidPhoneNumber('+91-98765-43210')).toBe(true);
+    expect(isValidPhoneNumber('12345')).toBe(false);
+    expect(isValidPhoneNumber('98765abc10')).toBe(false);
   });
 });

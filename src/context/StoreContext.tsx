@@ -263,7 +263,10 @@ const StoreStateProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Hash route sync & dynamic document title
   useEffect(() => {
     const onHashChange = () => {
-      setRoute(detectInitialRoute());
+      const isProduct = window.location.hash.toLowerCase().startsWith('#/product/');
+      if (!isProduct) {
+        setRoute(detectInitialRoute());
+      }
       setQuickViewProductId(detectInitialProductId());
     };
     window.addEventListener('hashchange', onHashChange);
