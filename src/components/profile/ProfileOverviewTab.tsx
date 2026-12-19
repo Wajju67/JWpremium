@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { formatFirebaseError } from '../../lib/firebase';
-import { compressImageFile } from '../../lib/format';
+import { formatFirebaseError, uploadMediaImage } from '../../lib/firebase';
 import type { SavedAddress } from '../../types';
 
 interface ProfileOverviewTabProps {
@@ -83,10 +82,14 @@ export const ProfileOverviewTab: React.FC<ProfileOverviewTabProps> = ({
     e.target.value = '';
     if (!file) return;
     setPhotoBusy(true);
-    setPhotoStatus({ text: 'Compressing & uploading photo...', error: false });
+    setPhotoStatus({ text: 'Uploading profile photo...', error: false });
     try {
-      const dataUrl = await compressImageFile(file, 360, 90000);
-      await updateProfilePhoto(dataUrl);
+      const { src } = await uploadMediaImage('avatars', file, {
+        maxWidth: 512,
+        fallbackMaxWidth: 360,
+        fallbackMaxBytes: 90000,
+      });
+      await updateProfilePhoto(src);
       setPhotoStatus({ text: 'Profile picture updated.', error: false });
     } catch (err) {
       setPhotoStatus({ text: formatFirebaseError(err), error: true });

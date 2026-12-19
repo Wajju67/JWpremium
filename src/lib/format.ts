@@ -125,6 +125,37 @@ export function clampString(value: unknown, maxLen: number): string {
   return String(value ?? '').trim().slice(0, maxLen);
 }
 
+/**
+ * Parse a newline- or comma-separated list of image paths/URLs/data URIs
+ * without splitting `data:image/...;base64,...` at its internal comma.
+ */
+export function parseImageList(input: unknown): string[] {
+  if (Array.isArray(input)) {
+    return input.map((item) => String(item ?? '').trim()).filter(Boolean);
+  }
+  return String(input ?? '')
+    .split(/\r?\n|,(?=\s*(?:https?:\/\/|\/?images\/|data:))/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const LEGACY_PRESET_IMAGES = new Set([
+  'jw-cat-jackets.jpg',
+  'jw-cat-watches.jpg',
+  'jw-editorial-craft.jpg',
+  'jw-Gunderao.jpg',
+  'jw-hero-banner-2.jpg',
+  'jw-hero-banner.jpg',
+  'jw-jacket-1.jpg',
+  'jw-jacket-2.jpg',
+  'jw-jacket-3.jpg',
+  'jw-jacket-4.jpg',
+  'jw-watch-1.jpg',
+  'jw-watch-2.jpg',
+  'jw-watch-3.jpg',
+  'jw-watch-4.jpg',
+]);
+
 export function sanitizeImageSource(
   value: unknown,
   maxLen = 150000,
@@ -158,6 +189,10 @@ export function sanitizeImageSource(
   }
 
   if (/^\/?images\/[A-Za-z0-9._/-]+$/.test(clean) && !clean.includes('..')) {
+    const fileName = clean.replace(/^\/?images\//, '');
+    if (LEGACY_PRESET_IMAGES.has(fileName)) {
+      return clean.replace(/\.jpg$/i, '.webp');
+    }
     return clean;
   }
 
@@ -165,14 +200,9 @@ export function sanitizeImageSource(
 }
 
 /**
- * Resize and compress a local image file to a base64 JPEG/WebP data URI
- * that fits safely inside Cloud Firestore document limits.
+ * Decode an image File and draw it resized onto an HTMLCanvasElement.
  */
-export async function compressImageFile(
-  file: File,
-  maxWidth = 900,
-  maxBytes = 120000
-): Promise<string> {
+async function drawResizedCanvas(file: File, maxWidth: number): Promise<HTMLCanvasElement> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
@@ -197,6 +227,45 @@ export async function compressImageFile(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is unavailable in this browser.');
   ctx.drawImage(img, 0, 0, width, height);
+  return canvas;
+}
+
+/**
+ * Resize and encode a local image file as a binary WebP/JPEG Blob for CDN/R2 upload.
+ */
+export async function resizeImageToBlob(
+  file: File,
+  maxWidth = 1400,
+  quality = 0.84
+): Promise<Blob> {
+  const canvas = await drawResizedCanvas(file, maxWidth);
+
+  const toBlob = (mime: string, q: number) =>
+    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, q));
+
+  const webpBlob = await toBlob('image/webp', quality);
+  if (webpBlob && webpBlob.type === 'image/webp') {
+    return webpBlob;
+  }
+
+  const jpegBlob = await toBlob('image/jpeg', quality);
+  if (jpegBlob) {
+    return jpegBlob;
+  }
+
+  throw new Error('Could not encode image.');
+}
+
+/**
+ * Resize and compress a local image file to a base64 JPEG/WebP data URI
+ * that fits safely inside Cloud Firestore document limits.
+ */
+export async function compressImageFile(
+  file: File,
+  maxWidth = 900,
+  maxBytes = 120000
+): Promise<string> {
+  const canvas = await drawResizedCanvas(file, maxWidth);
 
   let quality = 0.82;
   let result = canvas.toDataURL('image/webp', quality);

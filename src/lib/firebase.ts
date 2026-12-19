@@ -33,7 +33,13 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebaseConfig';
-import { clampString, sanitizeImageSource } from './format';
+import {
+  clampString,
+  compressImageFile,
+  parseImageList,
+  resizeImageToBlob,
+  sanitizeImageSource,
+} from './format';
 import type {
   AdminAccessStatus,
   AnnouncementContent,
@@ -52,12 +58,11 @@ import type {
 
 const configured = isFirebaseConfigured();
 
-let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
 
 if (configured) {
-  app = initializeApp(FIREBASE_CONFIG);
+  const app: FirebaseApp = initializeApp(FIREBASE_CONFIG);
   auth = getAuth(app);
   db = getFirestore(app);
 }
@@ -589,34 +594,64 @@ export async function createOrder(
   return orderRef.id;
 }
 
+function mapOrderDoc(
+  id: string,
+  rawData: unknown
+): OrderRecord {
+  const data = rawData as Omit<OrderRecord, 'id' | 'createdMillis'> & {
+    createdAt?: { toMillis?: () => number };
+  };
+  const createdMillis =
+    data.createdAt && typeof data.createdAt.toMillis === 'function'
+      ? data.createdAt.toMillis()
+      : 0;
+  return {
+    id,
+    userId: data.userId,
+    customerName: data.customerName,
+    customerEmail: data.customerEmail,
+    shippingAddress: data.shippingAddress,
+    items: data.items || [],
+    subtotal: Number(data.subtotal || 0),
+    currency: 'INR',
+    status: data.status || 'placed',
+    createdMillis,
+  };
+}
+
 export async function getUserOrders(uid: string): Promise<OrderRecord[]> {
   const { db: firestore } = requireReady();
   const q = query(collection(firestore, 'orders'), where('userId', '==', uid));
   const snapshot = await getDocs(q);
   const orders: OrderRecord[] = [];
   snapshot.forEach((docSnap) => {
-    const data = docSnap.data() as Omit<OrderRecord, 'id' | 'createdMillis'> & {
-      createdAt?: { toMillis?: () => number };
-    };
-    const createdMillis =
-      data.createdAt && typeof data.createdAt.toMillis === 'function'
-        ? data.createdAt.toMillis()
-        : 0;
-    orders.push({
-      id: docSnap.id,
-      userId: data.userId,
-      customerName: data.customerName,
-      customerEmail: data.customerEmail,
-      shippingAddress: data.shippingAddress,
-      items: data.items || [],
-      subtotal: Number(data.subtotal || 0),
-      currency: 'INR',
-      status: data.status || 'placed',
-      createdMillis,
-    });
+    orders.push(mapOrderDoc(docSnap.id, docSnap.data()));
   });
   orders.sort((a, b) => b.createdMillis - a.createdMillis);
   return orders;
+}
+
+export function subscribeUserOrders(
+  uid: string,
+  onData: (orders: OrderRecord[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const { db: firestore } = requireReady();
+  const q = query(collection(firestore, 'orders'), where('userId', '==', uid));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const orders: OrderRecord[] = [];
+      snapshot.forEach((docSnap) => {
+        orders.push(mapOrderDoc(docSnap.id, docSnap.data()));
+      });
+      orders.sort((a, b) => b.createdMillis - a.createdMillis);
+      onData(orders);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
 }
 
 export async function getAdminAccessStatus(uid?: string): Promise<AdminAccessStatus> {
@@ -653,11 +688,7 @@ function normalizeStockStatus(status: unknown, stockCount?: number): StockStatus
 }
 
 function sanitizeProductImages(imagesInput: unknown, fallbackImage?: string): string[] {
-  const rawList = Array.isArray(imagesInput)
-    ? imagesInput
-    : String(imagesInput || '')
-        .split(/[\n,]/)
-        .map((s) => s.trim());
+  const rawList = parseImageList(imagesInput);
 
   const seen = new Set<string>();
   const clean: string[] = [];
@@ -671,9 +702,9 @@ function sanitizeProductImages(imagesInput: unknown, fallbackImage?: string): st
   }
 
   const fallback = sanitizeImageSource(
-    fallbackImage || 'images/jw-jacket-1.jpg',
+    fallbackImage || 'images/jw-jacket-1.webp',
     150000,
-    'images/jw-jacket-1.jpg'
+    'images/jw-jacket-1.webp'
   );
   if (clean.length === 0 && fallback) {
     clean.push(fallback);
@@ -735,7 +766,7 @@ function sanitizeProductPayload(input: Partial<Product> & { id: string }, docId:
     : 0;
 
   const images = sanitizeProductImages(input.images, input.image);
-  const primaryImage = images[0] || 'images/jw-jacket-1.jpg';
+  const primaryImage = images[0] || 'images/jw-jacket-1.webp';
 
   return {
     id: clampString(docId || input.id, 80),
@@ -791,7 +822,7 @@ export function subscribeCatalogProducts(
           variantPrices: sanitizeVariantPrices(data.variantPrices, variants),
           stockStatus: normalizeStockStatus(data.stockStatus, data.stockCount),
           stockCount: typeof data.stockCount === 'number' ? data.stockCount : 12,
-          image: images[0] || data.image || 'images/jw-jacket-1.jpg',
+          image: images[0] || data.image || 'images/jw-jacket-1.webp',
           images,
           variants,
           variantLabel: data.variantLabel || 'Select Option',
@@ -943,25 +974,7 @@ export function subscribeAllOrders(
     (snapshot) => {
       const orders: OrderRecord[] = [];
       snapshot.forEach((docSnap) => {
-        const data = docSnap.data() as Omit<OrderRecord, 'id' | 'createdMillis'> & {
-          createdAt?: { toMillis?: () => number };
-        };
-        const createdMillis =
-          data.createdAt && typeof data.createdAt.toMillis === 'function'
-            ? data.createdAt.toMillis()
-            : 0;
-        orders.push({
-          id: docSnap.id,
-          userId: data.userId,
-          customerName: data.customerName,
-          customerEmail: data.customerEmail,
-          shippingAddress: data.shippingAddress,
-          items: data.items || [],
-          subtotal: Number(data.subtotal || 0),
-          currency: 'INR',
-          status: data.status || 'placed',
-          createdMillis,
-        });
+        orders.push(mapOrderDoc(docSnap.id, docSnap.data()));
       });
       orders.sort((a, b) => b.createdMillis - a.createdMillis);
       onData(orders);
@@ -990,7 +1003,7 @@ function sanitizeHeroSlide(raw: Partial<HeroSlide>, index: number): HeroSlide {
     titleLine1: clampString(raw.titleLine1, 100) || 'Architectural Jackets.',
     titleLine2: clampString(raw.titleLine2 || '', 100),
     subtitle: clampString(raw.subtitle || '', 400),
-    image: sanitizeImageSource(raw.image, 260000, 'images/jw-hero-banner.jpg'),
+    image: sanitizeImageSource(raw.image, 260000, 'images/jw-hero-banner.webp'),
     imageAlt: clampString(raw.imageAlt || '', 250),
     primaryCtaLabel: clampString(raw.primaryCtaLabel, 50) || 'Shop Jackets',
     primaryCtaCategory: sanitizeHeroCategory(raw.primaryCtaCategory),
@@ -1008,7 +1021,7 @@ function normalizeHeroContent(raw: Partial<HeroContent>): HeroContent {
     titleLine2: 'Rose-Bronze Craft.',
     subtitle:
       'Double-faced camel overcoats tailored for crisp mornings, paired with sapphire-crystal mechanical chronographs.',
-    image: 'images/jw-hero-banner-2.jpg',
+    image: 'images/jw-hero-banner-2.webp',
     imageAlt:
       'Tailored camel virgin wool overcoat draped beside a rose-bronze mechanical chronograph watch on limestone',
     primaryCtaLabel: 'Explore Watches',
@@ -1148,4 +1161,83 @@ export async function subscribeNewsletter(email: string): Promise<string> {
     createdAt: serverTimestamp(),
   });
   return normalized;
+}
+
+export type MediaFolder = 'products' | 'hero' | 'avatars';
+
+export interface UploadMediaOptions {
+  maxWidth?: number;
+  quality?: number;
+  fallbackMaxWidth?: number;
+  fallbackMaxBytes?: number;
+}
+
+/**
+ * Resize an image to WebP and upload it to the Cloudflare Pages / R2 endpoint (`/api/upload`).
+ * Falls back to compressed base64 data URIs when running without the R2 endpoint (e.g. local Vite dev
+ * or before the `JW_MEDIA` R2 binding is connected in Cloudflare Pages).
+ */
+export async function uploadMediaImage(
+  folder: MediaFolder,
+  file: File,
+  options: UploadMediaOptions = {}
+): Promise<{ src: string; storage: 'r2' | 'inline' }> {
+  const { auth: firebaseAuth } = requireReady();
+  const activeUser = firebaseAuth.currentUser;
+  if (!activeUser) {
+    throw new Error('Please sign in before uploading images.');
+  }
+
+  const maxWidth = options.maxWidth ?? (folder === 'avatars' ? 512 : 1400);
+  const quality = options.quality ?? 0.84;
+  const fallbackMaxWidth = options.fallbackMaxWidth ?? (folder === 'avatars' ? 360 : 900);
+  const fallbackMaxBytes = options.fallbackMaxBytes ?? (folder === 'avatars' ? 90000 : 120000);
+
+  const blob = await resizeImageToBlob(file, maxWidth, quality);
+  const endpoint = import.meta.env.VITE_MEDIA_UPLOAD_URL || '/api/upload';
+
+  try {
+    const idToken = await activeUser.getIdToken();
+    const formData = new FormData();
+    const ext = blob.type === 'image/jpeg' ? 'jpg' : 'webp';
+    formData.append('folder', folder);
+    formData.append('file', new File([blob], `upload.${ext}`, { type: blob.type }));
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+      body: formData,
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    const isJson = contentType.includes('application/json');
+    const body = isJson
+      ? ((await res.json().catch(() => null)) as {
+          url?: string;
+          error?: string;
+          code?: string;
+        } | null)
+      : null;
+
+    if (res.ok && body?.url && body.url.startsWith('https://')) {
+      return { src: body.url, storage: 'r2' };
+    }
+
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      throw new Error(body?.error || 'Image upload was rejected.');
+    }
+
+    // Fallback for local dev (`http://` origin) or when `/api/upload` / R2 binding isn't mounted yet
+    const fallbackSrc = await compressImageFile(file, fallbackMaxWidth, fallbackMaxBytes);
+    return { src: fallbackSrc, storage: 'inline' };
+  } catch (err) {
+    const isNetworkError =
+      err instanceof TypeError ||
+      (err instanceof Error && /failed to fetch|networkerror|load failed/i.test(err.message));
+    if (!isNetworkError) {
+      throw err;
+    }
+    const fallbackSrc = await compressImageFile(file, fallbackMaxWidth, fallbackMaxBytes);
+    return { src: fallbackSrc, storage: 'inline' };
+  }
 }

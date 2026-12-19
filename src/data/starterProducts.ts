@@ -17,7 +17,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     titleLine2: 'Precision Time.',
     subtitle:
       'Minimalist outerwear cut from full-grain Italian hides and virgin wool, paired with sapphire-crystal mechanical watches built for daily clarity.',
-    image: 'images/jw-hero-banner.jpg',
+    image: 'images/jw-hero-banner.webp',
     imageAlt: 'Model wearing a tailored J&W charcoal leather jacket and brushed steel chronograph watch',
     primaryCtaLabel: 'Shop Jackets',
     primaryCtaCategory: 'jackets',
@@ -31,7 +31,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     titleLine2: 'Rose-Bronze Craft.',
     subtitle:
       'Double-faced camel overcoats tailored for crisp mornings, paired with sapphire-crystal mechanical chronographs.',
-    image: 'images/jw-hero-banner-2.jpg',
+    image: 'images/jw-hero-banner-2.webp',
     imageAlt:
       'Tailored camel virgin wool overcoat draped beside a rose-bronze mechanical chronograph watch on limestone',
     primaryCtaLabel: 'Explore Watches',
@@ -57,17 +57,17 @@ export const DEFAULT_HERO: HeroContent = {
 };
 
 export const PRESET_IMAGES: ReadonlyArray<{ path: string; label: string }> = [
-  { path: 'images/jw-hero-banner.jpg', label: 'Hero Noir' },
-  { path: 'images/jw-hero-banner-2.jpg', label: 'Hero Camel' },
-  { path: 'images/jw-jacket-1.jpg', label: 'Noir Moto' },
-  { path: 'images/jw-jacket-2.jpg', label: 'Camel Coat' },
-  { path: 'images/jw-jacket-3.jpg', label: 'Field Olive' },
-  { path: 'images/jw-jacket-4.jpg', label: 'Suede Bomber' },
-  { path: 'images/jw-watch-1.jpg', label: 'Chrono Steel' },
-  { path: 'images/jw-watch-2.jpg', label: 'Aurelia Dress' },
-  { path: 'images/jw-watch-3.jpg', label: 'Meridian GMT' },
-  { path: 'images/jw-watch-4.jpg', label: 'Eclipse Auto' },
-  { path: 'images/jw-Gunderao.jpg', label: 'Gunderao' },
+  { path: 'images/jw-hero-banner.webp', label: 'Hero Noir' },
+  { path: 'images/jw-hero-banner-2.webp', label: 'Hero Camel' },
+  { path: 'images/jw-jacket-1.webp', label: 'Noir Moto' },
+  { path: 'images/jw-jacket-2.webp', label: 'Camel Coat' },
+  { path: 'images/jw-jacket-3.webp', label: 'Field Olive' },
+  { path: 'images/jw-jacket-4.webp', label: 'Suede Bomber' },
+  { path: 'images/jw-watch-1.webp', label: 'Chrono Steel' },
+  { path: 'images/jw-watch-2.webp', label: 'Aurelia Dress' },
+  { path: 'images/jw-watch-3.webp', label: 'Meridian GMT' },
+  { path: 'images/jw-watch-4.webp', label: 'Eclipse Auto' },
+  { path: 'images/jw-Gunderao.webp', label: 'Gunderao' },
 ];
 
 export const STARTER_PRODUCTS: Product[] = [
@@ -81,8 +81,8 @@ export const STARTER_PRODUCTS: Product[] = [
     price: 16800,
     stockStatus: 'in_stock',
     stockCount: 14,
-    image: 'images/jw-jacket-1.jpg',
-    images: ['images/jw-jacket-1.jpg'],
+    image: 'images/jw-jacket-1.webp',
+    images: ['images/jw-jacket-1.webp'],
     variants: ['S', 'M', 'L', 'XL'],
     variantLabel: 'Select Size',
     description:
@@ -105,8 +105,8 @@ export const STARTER_PRODUCTS: Product[] = [
     price: 21600,
     stockStatus: 'in_stock',
     stockCount: 10,
-    image: 'images/jw-watch-1.jpg',
-    images: ['images/jw-watch-1.jpg'],
+    image: 'images/jw-watch-1.webp',
+    images: ['images/jw-watch-1.webp'],
     variants: ['40mm · Steel', '42mm · Steel'],
     variantLabel: 'Select Case Size',
     description:
@@ -129,8 +129,8 @@ export const STARTER_PRODUCTS: Product[] = [
     price: 15400,
     stockStatus: 'in_stock',
     stockCount: 12,
-    image: 'images/jw-jacket-2.jpg',
-    images: ['images/jw-jacket-2.jpg'],
+    image: 'images/jw-jacket-2.webp',
+    images: ['images/jw-jacket-2.webp'],
     variants: ['S', 'M', 'L', 'XL'],
     variantLabel: 'Select Size',
     description:
@@ -153,8 +153,8 @@ export const STARTER_PRODUCTS: Product[] = [
     price: 18400,
     stockStatus: 'low_stock',
     stockCount: 3,
-    image: 'images/jw-watch-2.jpg',
-    images: ['images/jw-watch-2.jpg'],
+    image: 'images/jw-watch-2.webp',
+    images: ['images/jw-watch-2.webp'],
     variants: ['Cognac Strap', 'Espresso Strap'],
     variantLabel: 'Select Strap',
     description:
@@ -177,8 +177,8 @@ export const STARTER_PRODUCTS: Product[] = [
     price: 11800,
     stockStatus: 'in_stock',
     stockCount: 18,
-    image: 'images/jw-jacket-3.jpg',
-    images: ['images/jw-jacket-3.jpg'],
+    image: 'images/jw-jacket-3.webp',
+    images: ['images/jw-jacket-3.webp'],
     variants: ['S', 'M', 'L', 'XL'],
     variantLabel: 'Select Size',
     description:
@@ -201,8 +201,8 @@ export const STARTER_PRODUCTS: Product[] = [
     price: 19800,
     stockStatus: 'in_stock',
     stockCount: 9,
-    image: 'images/jw-watch-3.jpg',
-    images: ['images/jw-watch-3.jpg'],
+    image: 'images/jw-watch-3.webp',
+    images: ['images/jw-watch-3.webp'],
     variants: ['Espresso Leather', 'Olive Canvas'],
     variantLabel: 'Select Strap',
     description:
@@ -225,8 +225,8 @@ export const STARTER_PRODUCTS: Product[] = [
     price: 14400,
     stockStatus: 'in_stock',
     stockCount: 11,
-    image: 'images/jw-jacket-4.jpg',
-    images: ['images/jw-jacket-4.jpg'],
+    image: 'images/jw-jacket-4.webp',
+    images: ['images/jw-jacket-4.webp'],
     variants: ['S', 'M', 'L', 'XL'],
     variantLabel: 'Select Size',
     description:
@@ -249,8 +249,8 @@ export const STARTER_PRODUCTS: Product[] = [
     price: 23600,
     stockStatus: 'in_stock',
     stockCount: 7,
-    image: 'images/jw-watch-4.jpg',
-    images: ['images/jw-watch-4.jpg'],
+    image: 'images/jw-watch-4.webp',
+    images: ['images/jw-watch-4.webp'],
     variants: ['Black Calfskin', 'Gunmetal Link'],
     variantLabel: 'Select Strap',
     description:

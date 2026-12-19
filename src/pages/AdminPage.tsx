@@ -178,8 +178,10 @@ export const AdminPage: React.FC = () => {
               type="button"
               className="btn btn-outline btn-sm"
               onClick={() => {
-                navigator.clipboard.writeText(user.uid);
-                showToast('UID copied to clipboard');
+                navigator.clipboard
+                  .writeText(user.uid)
+                  .then(() => showToast('UID copied to clipboard'))
+                  .catch(() => showToast('Could not copy UID'));
               }}
             >
               Copy UID

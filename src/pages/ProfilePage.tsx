@@ -8,7 +8,7 @@ import { OrdersTab } from '../components/profile/OrdersTab';
 import { ProfileOverviewTab } from '../components/profile/ProfileOverviewTab';
 import { WishlistTab } from '../components/profile/WishlistTab';
 import { useStore } from '../context/StoreContext';
-import { formatFirebaseError, getUserOrders, isConfigured, logout } from '../lib/firebase';
+import { formatFirebaseError, isConfigured, logout, subscribeUserOrders } from '../lib/firebase';
 import type { OrderRecord } from '../types';
 
 type ProfileTab = 'overview' | 'addresses' | 'wishlist' | 'orders';
@@ -56,24 +56,25 @@ export const ProfilePage: React.FC = () => {
   useEffect(() => {
     if (!user || !isConfigured()) {
       setOrders([]);
+      setOrdersLoading(false);
+      setOrdersError('');
       return;
     }
-    let active = true;
     setOrdersLoading(true);
     setOrdersError('');
-    getUserOrders(user.uid)
-      .then((list) => {
-        if (active) setOrders(list);
-      })
-      .catch((err) => {
-        if (active) setOrdersError(formatFirebaseError(err));
-      })
-      .finally(() => {
-        if (active) setOrdersLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+    const unsub = subscribeUserOrders(
+      user.uid,
+      (list) => {
+        setOrders(list);
+        setOrdersLoading(false);
+        setOrdersError('');
+      },
+      (err) => {
+        setOrdersError(formatFirebaseError(err));
+        setOrdersLoading(false);
+      }
+    );
+    return () => unsub();
   }, [user]);
 
   const savedWishlistProducts = useMemo(

@@ -9,6 +9,13 @@ interface OrdersTabProps {
   onShopCollection: () => void;
 }
 
+const STATUS_STEPS: ReadonlyArray<{ key: OrderRecord['status']; label: string }> = [
+  { key: 'placed', label: 'Placed' },
+  { key: 'processing', label: 'Processing' },
+  { key: 'shipped', label: 'Shipped' },
+  { key: 'delivered', label: 'Delivered' },
+];
+
 export const OrdersTab: React.FC<OrdersTabProps> = ({
   orders,
   ordersLoading,
@@ -35,28 +42,45 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         </div>
       ) : (
         <div className="orders-stack" style={{ maxHeight: 'none' }}>
-          {orders.map((order) => (
-            <article key={order.id} className="order-card">
-              <div className="order-card-head">
-                <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>
-                  #{order.id.slice(0, 8).toUpperCase()}
+          {orders.map((order) => {
+            const activeStepIdx = STATUS_STEPS.findIndex((s) => s.key === order.status);
+            return (
+              <article key={order.id} className="order-card">
+                <div className="order-card-head">
+                  <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>
+                    #{order.id.slice(0, 8).toUpperCase()}
+                  </strong>
+                  <span className="order-pill">
+                    {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                  </span>
+                </div>
+                <div className="product-sub" style={{ marginBottom: '6px' }}>
+                  {formatOrderDate(order.createdMillis)}
+                  {order.shippingAddress?.city
+                    ? ` · ${order.shippingAddress.city}, ${order.shippingAddress.postalCode}`
+                    : ''}
+                </div>
+                {order.status !== 'cancelled' && activeStepIdx >= 0 ? (
+                  <div className="order-progress" aria-label="Order progress">
+                    {STATUS_STEPS.map((step, idx) => (
+                      <span
+                        key={step.key}
+                        className={`order-progress-step ${idx <= activeStepIdx ? 'is-done' : ''}`}
+                      >
+                        {step.label}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                <p style={{ fontSize: '13px', margin: '0 0 6px' }}>
+                  {order.items.map((i) => `${i.qty}× ${i.name} (${i.variant})`).join(', ')}
+                </p>
+                <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '14px' }}>
+                  {formatINR(order.subtotal)}
                 </strong>
-                <span className="order-pill">{order.status}</span>
-              </div>
-              <div className="product-sub" style={{ marginBottom: '6px' }}>
-                {formatOrderDate(order.createdMillis)}
-                {order.shippingAddress?.city
-                  ? ` · ${order.shippingAddress.city}, ${order.shippingAddress.postalCode}`
-                  : ''}
-              </div>
-              <p style={{ fontSize: '13px', margin: '0 0 6px' }}>
-                {order.items.map((i) => `${i.qty}× ${i.name} (${i.variant})`).join(', ')}
-              </p>
-              <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '14px' }}>
-                {formatINR(order.subtotal)}
-              </strong>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </>

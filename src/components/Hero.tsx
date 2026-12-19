@@ -337,7 +337,7 @@ export const Hero: React.FC = () => {
                 <div className="hero-frame-col">
                   <div className="hero-frame">
                     <img
-                      src={slide.image || 'images/jw-hero-banner.jpg'}
+                      src={slide.image || 'images/jw-hero-banner.webp'}
                       alt={isClone ? '' : slide.imageAlt || 'J&W outerwear and timepiece showcase'}
                       width={1600}
                       height={900}

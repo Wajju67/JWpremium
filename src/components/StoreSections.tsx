@@ -4,56 +4,60 @@ import { useStore } from '../context/StoreContext';
 import { formatFirebaseError, isConfigured, subscribeNewsletter } from '../lib/firebase';
 import { formatINR } from '../lib/format';
 
-export const TrustStrip: React.FC = () => (
-  <section className="trust-strip" aria-label="Store guarantees">
-    <div className="container trust-grid">
-      <div className="trust-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <rect x="1" y="3" width="15" height="13" />
-          <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-          <circle cx="5.5" cy="18.5" r="2.5" />
-          <circle cx="18.5" cy="18.5" r="2.5" />
-        </svg>
-        <div>
-          <strong>Express Shipping</strong>
-          Complimentary over {formatINR(FREE_SHIPPING_THRESHOLD)}
-        </div>
-      </div>
+export const TrustStrip: React.FC = () => {
+  const { openPolicy } = useStore();
 
-      <div className="trust-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <polyline points="12 7 12 12 15 15" />
-        </svg>
-        <div>
-          <strong>2-Year Warranty</strong>
-          Movement &amp; sapphire glass
-        </div>
-      </div>
+  return (
+    <section className="trust-strip" aria-label="Store guarantees">
+      <div className="container trust-grid">
+        <button type="button" className="trust-item" onClick={() => openPolicy('shipping')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <rect x="1" y="3" width="15" height="13" />
+            <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+            <circle cx="5.5" cy="18.5" r="2.5" />
+            <circle cx="18.5" cy="18.5" r="2.5" />
+          </svg>
+          <div>
+            <strong>Express Shipping</strong>
+            Complimentary over {formatINR(FREE_SHIPPING_THRESHOLD)}
+          </div>
+        </button>
 
-      <div className="trust-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-        </svg>
-        <div>
-          <strong>Verified Materials</strong>
-          Full-grain hides &amp; 316L steel
-        </div>
-      </div>
+        <button type="button" className="trust-item" onClick={() => openPolicy('warranty')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <polyline points="12 7 12 12 15 15" />
+          </svg>
+          <div>
+            <strong>2-Year Warranty</strong>
+            Movement &amp; sapphire glass
+          </div>
+        </button>
 
-      <div className="trust-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <polyline points="1 4 1 10 7 10" />
-          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-        </svg>
-        <div>
-          <strong>30-Day Returns</strong>
-          Seamless size exchanges
-        </div>
+        <button type="button" className="trust-item" onClick={() => openPolicy('materials')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <div>
+            <strong>Verified Materials</strong>
+            Full-grain hides &amp; 316L steel
+          </div>
+        </button>
+
+        <button type="button" className="trust-item" onClick={() => openPolicy('returns')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <polyline points="1 4 1 10 7 10" />
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+          </svg>
+          <div>
+            <strong>30-Day Returns</strong>
+            Seamless size exchanges
+          </div>
+        </button>
       </div>
-    </div>
-  </section>
-);
+    </section>
+  );
+};
 
 export const CategoryShowcase: React.FC = () => {
   const { jumpToCategory } = useStore();
@@ -73,7 +77,7 @@ export const CategoryShowcase: React.FC = () => {
         <div className="category-grid">
           <article className="category-card">
             <img
-              src="images/jw-cat-jackets.jpg"
+              src="images/jw-cat-jackets.webp"
               alt="Tailored J&W leather and wool jackets hanging on minimalist rack"
               width={1200}
               height={900}
@@ -98,7 +102,7 @@ export const CategoryShowcase: React.FC = () => {
 
           <article className="category-card">
             <img
-              src="images/jw-cat-watches.jpg"
+              src="images/jw-cat-watches.webp"
               alt="J&W stainless steel chronograph and bronze dress watch on travertine"
               width={1200}
               height={900}
@@ -134,7 +138,7 @@ export const CraftSection: React.FC = () => {
       <div className="container craft-grid">
         <div className="craft-media">
           <img
-            src="images/jw-editorial-craft.jpg"
+            src="images/jw-editorial-craft.webp"
             alt="Leather tailoring tools and precision mechanical watchmaking components on workbench"
             width={1200}
             height={900}
@@ -343,6 +347,7 @@ export const Footer: React.FC = () => {
     setCartOpen,
     setWishlistOpen,
     setSearchOpen,
+    openPolicy,
     themePref,
     setThemePreference,
   } = useStore();
@@ -433,6 +438,21 @@ export const Footer: React.FC = () => {
             <ul>
               <li>
                 <a href="mailto:hello@jw-atelier.com">hello@jw-atelier.com</a>
+              </li>
+              <li>
+                <button type="button" onClick={() => openPolicy('shipping')}>
+                  Shipping &amp; Delivery
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => openPolicy('warranty')}>
+                  2-Year Warranty &amp; Care
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => openPolicy('returns')}>
+                  30-Day Returns
+                </button>
               </li>
               <li>
                 <span>Mon – Sat · 9:00 AM – 6:00 PM</span>

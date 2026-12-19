@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import type { User } from 'firebase/auth';
 import { DEFAULT_ANNOUNCEMENT, DEFAULT_HERO, STARTER_PRODUCTS } from '../data/starterProducts';
+import { applyCartQtyDelta, tryAppendToCartDraft } from '../lib/cart';
 import {
   ensureUserDoc,
   getAdminAccessStatus,
@@ -30,6 +31,7 @@ import type {
   CartItem,
   ColorSchemePreference,
   HeroContent,
+  PolicyTopic,
   Product,
   ProductCategory,
   RouteView,
@@ -99,6 +101,18 @@ function detectInitialRoute(): RouteView {
   return 'store';
 }
 
+function detectInitialProductId(): string | null {
+  const hash = window.location.hash;
+  const match = /^#\/product\/([^/?#]+)/i.exec(hash);
+  if (!match) return null;
+  try {
+    const decoded = decodeURIComponent(match[1]).trim();
+    return decoded || null;
+  } catch {
+    return match[1].trim() || null;
+  }
+}
+
 function readStoredTheme(): ColorSchemePreference {
   try {
     const val = localStorage.getItem(THEME_KEY);
@@ -159,6 +173,9 @@ interface StoreContextValue {
   setSearchOpen: (open: boolean) => void;
   checkoutOpen: boolean;
   setCheckoutOpen: (open: boolean) => void;
+  activePolicy: PolicyTopic | null;
+  openPolicy: (topic: PolicyTopic) => void;
+  closePolicy: () => void;
   toastMessage: string;
   showToast: (msg: string) => void;
   themePref: ColorSchemePreference;
@@ -207,15 +224,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const wishlistRef = useRef<string[]>(wishlist);
   const hadSignedInRef = useRef(false);
   const authSyncSeqRef = useRef(0);
+  const preQuickViewHashRef = useRef('');
 
-  userRef.current = user;
-  productsRef.current = products;
+  useEffect(() => {
+    userRef.current = user;
+    productsRef.current = products;
+  }, [user, products]);
 
-  const [quickViewProductId, setQuickViewProductId] = useState<string | null>(null);
+  const [quickViewProductId, setQuickViewProductId] = useState<string | null>(detectInitialProductId);
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [activePolicy, setActivePolicy] = useState<PolicyTopic | null>(null);
   const [toastMessage, setToastMessage] = useState('');
   const [themePref, setThemePref] = useState<ColorSchemePreference>(readStoredTheme);
 
@@ -269,24 +290,68 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Hash route sync & dynamic document title
   useEffect(() => {
     const onHashChange = () => {
-      const next = detectInitialRoute();
-      setRoute(next);
+      setRoute(detectInitialRoute());
+      setQuickViewProductId(detectInitialProductId());
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   useEffect(() => {
-    if (route === 'admin') {
+    const activeProduct = quickViewProductId
+      ? products.find((p) => p.id === quickViewProductId)
+      : null;
+    if (activeProduct) {
+      document.title = `${activeProduct.name} | J&W`;
+    } else if (route === 'admin') {
       document.title = 'Admin Console | J&W';
     } else if (route === 'profile') {
       document.title = 'Your Profile | J&W';
     } else if (route === 'account') {
       document.title = 'Account & Orders | J&W';
     } else {
-      document.title = 'J&W — Minimal Outerwear & Precision Horology';
+      document.title = 'J&W — Tailored Outerwear & Precision Horology';
     }
-  }, [route]);
+  }, [route, quickViewProductId, products]);
+
+  const openQuickView = useCallback((id: string) => {
+    const currentHash = window.location.hash;
+    if (!currentHash.toLowerCase().startsWith('#/product/')) {
+      preQuickViewHashRef.current = currentHash;
+    }
+    setQuickViewProductId(id);
+    const nextHash = `#/product/${encodeURIComponent(id)}`;
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  }, []);
+
+  const closeQuickView = useCallback(() => {
+    setQuickViewProductId(null);
+    if (window.location.hash.toLowerCase().startsWith('#/product/')) {
+      const prev = preQuickViewHashRef.current;
+      const restoreHash =
+        prev && !prev.toLowerCase().startsWith('#/product/') ? prev : '#/';
+      try {
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}${restoreHash}`
+        );
+      } catch {
+        window.location.hash = restoreHash;
+      }
+      setRoute(detectInitialRoute());
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!catalogLoaded || !quickViewProductId) return;
+    if (!products.some((p) => p.id === quickViewProductId)) {
+      closeQuickView();
+      showToast('That product is no longer available.');
+    }
+  }, [catalogLoaded, products, quickViewProductId, closeQuickView, showToast]);
 
   const navigate = useCallback((view: RouteView, sectionId?: string) => {
     setRoute(view);
@@ -509,34 +574,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [catalogLoaded, products, persistCart, persistWishlist]);
 
-  const tryAppendToCartDraft = (
-    draft: CartItem[],
-    product: Product,
-    variant?: string
-  ):
-    | { status: 'added'; chosen: string }
-    | { status: 'out_of_stock' }
-    | { status: 'capped'; maxStock: number } => {
-    const maxStock = Math.min(99, Math.max(0, Math.floor(Number(product.stockCount || 0))));
-    if (product.stockStatus === 'out_of_stock' || maxStock <= 0) {
-      return { status: 'out_of_stock' };
-    }
-    const chosen = variant || product.variants[0] || 'Standard';
-    const totalProductQty = draft
-      .filter((e) => e.id === product.id)
-      .reduce((sum, e) => sum + e.qty, 0);
-    if (totalProductQty >= maxStock) {
-      return { status: 'capped', maxStock };
-    }
-    const existing = draft.find((e) => e.id === product.id && e.variant === chosen);
-    if (existing) {
-      existing.qty += 1;
-    } else {
-      draft.push({ id: product.id, variant: chosen, qty: 1 });
-    }
-    return { status: 'added', chosen };
-  };
-
   const addToCart = useCallback(
     (productId: string, variant?: string) => {
       const product = productsRef.current.find((p) => p.id === productId);
@@ -605,44 +642,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateCartQty = useCallback(
     (index: number, delta: number) => {
-      const next = cartRef.current.map((item) => ({ ...item }));
-      const item = next[index];
-      if (!item) return;
-
-      if (delta > 0) {
-        const product = productsRef.current.find((p) => p.id === item.id);
-        if (!product) {
-          next.splice(index, 1);
-          persistCart(next);
-          return;
-        }
-        const maxStock = Math.min(99, Math.max(0, Math.floor(Number(product.stockCount || 0))));
-        if (product.stockStatus === 'out_of_stock' || maxStock <= 0) {
-          showToast(`"${product.name}" is currently out of stock.`);
-          return;
-        }
-        const otherVariantsQty = next.reduce(
-          (sum, e, idx) => (idx !== index && e.id === item.id ? sum + e.qty : sum),
-          0
-        );
-        const allowedForLine = Math.max(0, maxStock - otherVariantsQty);
-        if (item.qty >= allowedForLine) {
-          showToast(`Only ${maxStock} of "${product.name}" available in stock.`);
-          if (item.qty > allowedForLine && allowedForLine > 0) {
-            item.qty = allowedForLine;
-            persistCart(next);
-          }
-          return;
-        }
-        item.qty = Math.min(allowedForLine, item.qty + delta);
-      } else {
-        item.qty += delta;
-        if (item.qty <= 0) {
-          next.splice(index, 1);
+      const outcome = applyCartQtyDelta(cartRef.current, index, delta, productsRef.current);
+      if (outcome.status === 'noop') return;
+      if (outcome.status === 'removed_orphan' || outcome.status === 'updated') {
+        persistCart(outcome.cart);
+        return;
+      }
+      if (outcome.status === 'out_of_stock') {
+        showToast(`"${outcome.productName}" is currently out of stock.`);
+        return;
+      }
+      if (outcome.status === 'capped') {
+        showToast(`Only ${outcome.maxStock} of "${outcome.productName}" available in stock.`);
+        if (outcome.cart) {
+          persistCart(outcome.cart);
         }
       }
-
-      persistCart(next);
     },
     [persistCart, showToast]
   );
@@ -819,8 +834,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       clearCartLocalOnly,
       toggleWishlist,
       quickViewProductId,
-      openQuickView: (id: string) => setQuickViewProductId(id),
-      closeQuickView: () => setQuickViewProductId(null),
+      openQuickView,
+      closeQuickView,
       cartOpen,
       setCartOpen,
       wishlistOpen,
@@ -829,6 +844,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSearchOpen,
       checkoutOpen,
       setCheckoutOpen,
+      activePolicy,
+      openPolicy: (topic: PolicyTopic) => setActivePolicy(topic),
+      closePolicy: () => setActivePolicy(null),
       toastMessage,
       showToast,
       themePref,
@@ -867,10 +885,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       clearCartLocalOnly,
       toggleWishlist,
       quickViewProductId,
+      openQuickView,
+      closeQuickView,
       cartOpen,
       wishlistOpen,
       searchOpen,
       checkoutOpen,
+      activePolicy,
       toastMessage,
       showToast,
       themePref,

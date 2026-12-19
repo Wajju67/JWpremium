@@ -4,8 +4,8 @@ import {
   formatFirebaseError,
   resetHeroContent,
   saveHeroContent,
+  uploadMediaImage,
 } from '../../lib/firebase';
-import { compressImageFile } from '../../lib/format';
 import type { HeroCategory, HeroContent, HeroSlide } from '../../types';
 
 interface HeroTabProps {
@@ -47,6 +47,7 @@ export const HeroTab: React.FC<HeroTabProps> = ({ hero, showToast }) => {
   const [dirty, setDirty] = useState(false);
   const [remoteOutOfSync, setRemoteOutOfSync] = useState(false);
   const [savingHero, setSavingHero] = useState(false);
+  const [uploadingHero, setUploadingHero] = useState(false);
   const [resettingHero, setResettingHero] = useState(false);
 
   const heroSignature = JSON.stringify({
@@ -88,7 +89,7 @@ export const HeroTab: React.FC<HeroTabProps> = ({ hero, showToast }) => {
       titleLine1: 'New Season.',
       titleLine2: 'Crafted Detail.',
       subtitle: 'Limited-run outerwear and mechanical timepieces curated at J&W Atelier.',
-      image: 'images/jw-hero-banner-2.jpg',
+      image: 'images/jw-hero-banner-2.webp',
       imageAlt: 'J&W editorial outerwear and mechanical watch showcase',
       primaryCtaLabel: 'Shop Collection',
       primaryCtaCategory: 'all',
@@ -127,13 +128,23 @@ export const HeroTab: React.FC<HeroTabProps> = ({ hero, showToast }) => {
   const handleUploadHeroPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingHero(true);
     try {
-      const dataUrl = await compressImageFile(file, 1200, 120000);
-      updateActiveSlide({ image: dataUrl });
-      showToast('Hero image compressed and ready to save');
+      const { src, storage } = await uploadMediaImage('hero', file, {
+        maxWidth: 1400,
+        fallbackMaxWidth: 1200,
+        fallbackMaxBytes: 120000,
+      });
+      updateActiveSlide({ image: src });
+      showToast(
+        storage === 'r2'
+          ? 'Hero WebP uploaded to Cloudflare R2'
+          : 'Hero image compressed and ready to save'
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not process hero image.');
     } finally {
+      setUploadingHero(false);
       e.target.value = '';
     }
   };
@@ -381,6 +392,7 @@ export const HeroTab: React.FC<HeroTabProps> = ({ hero, showToast }) => {
             type="file"
             accept="image/*"
             className="field-input"
+            disabled={uploadingHero || savingHero}
             onChange={handleUploadHeroPhoto}
           />
         </div>
@@ -469,8 +481,12 @@ export const HeroTab: React.FC<HeroTabProps> = ({ hero, showToast }) => {
       </div>
 
       <div className="cta-row">
-        <button type="submit" className="btn btn-primary" disabled={savingHero || resettingHero}>
-          {savingHero ? 'Saving...' : 'Save Hero Banners'}
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={savingHero || resettingHero || uploadingHero}
+        >
+          {uploadingHero ? 'Uploading photo...' : savingHero ? 'Saving...' : 'Save Hero Banners'}
         </button>
         <button
           type="button"

@@ -33,7 +33,7 @@ export function createEmptyProductForm(sortOrder: number): ProductFormState {
     subtitle: '',
     variantLabel: 'Select Size',
     variants: 'S, M, L, XL',
-    imagesText: 'images/jw-jacket-1.jpg',
+    imagesText: 'images/jw-jacket-1.webp',
     description: '',
     highlightsText: '',
     sortOrder,

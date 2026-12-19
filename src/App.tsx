@@ -5,6 +5,7 @@ import { CheckoutDialog } from './components/CheckoutDialog';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { QuickViewDialog } from './components/QuickViewDialog';
+import { StorePoliciesDialog } from './components/StorePoliciesDialog';
 import {
   CategoryShowcase,
   CraftSection,
@@ -65,6 +66,7 @@ const AppShell: React.FC = () => {
       <CheckoutDialog />
       <WishlistDialog />
       <SearchDialog />
+      <StorePoliciesDialog />
 
       <div
         className={`toast ${toastMessage ? 'is-visible' : ''}`}

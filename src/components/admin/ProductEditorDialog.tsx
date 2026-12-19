@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PRESET_IMAGES } from '../../data/starterProducts';
-import { formatFirebaseError, upsertProduct } from '../../lib/firebase';
-import { compressImageFile, slugify } from '../../lib/format';
+import { formatFirebaseError, uploadMediaImage, upsertProduct } from '../../lib/firebase';
+import { parseImageList, slugify } from '../../lib/format';
 import type { ProductCategory } from '../../types';
 import { NativeDialog } from '../NativeDialog';
 import type { ProductFormState } from './types';
@@ -23,6 +23,7 @@ export const ProductEditorDialog: React.FC<ProductEditorDialogProps> = ({
 }) => {
   const [editForm, setEditForm] = useState<ProductFormState>(initialForm);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [editorError, setEditorError] = useState('');
 
   useEffect(() => {
@@ -47,10 +48,7 @@ export const ProductEditorDialog: React.FC<ProductEditorDialogProps> = ({
     setEditorError('');
     try {
       const id = isNewProduct ? editForm.id.trim() || slugify(editForm.name) : editForm.id;
-      const images = editForm.imagesText
-        .split(/[\n,]/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const images = parseImageList(editForm.imagesText);
       const variants = uniqueVariants;
 
       const variantPrices: Record<string, number> = {};
@@ -78,7 +76,7 @@ export const ProductEditorDialog: React.FC<ProductEditorDialogProps> = ({
           subtitle: editForm.subtitle,
           variantLabel: editForm.variantLabel,
           variants,
-          image: images[0] || 'images/jw-jacket-1.jpg',
+          image: images[0] || 'images/jw-jacket-1.webp',
           images,
           description: editForm.description,
           highlights: editForm.highlightsText
@@ -101,16 +99,27 @@ export const ProductEditorDialog: React.FC<ProductEditorDialogProps> = ({
   const handleUploadProductPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingPhoto(true);
+    setEditorError('');
     try {
-      const dataUrl = await compressImageFile(file, 900, 120000);
+      const { src, storage } = await uploadMediaImage('products', file, {
+        maxWidth: 1200,
+        fallbackMaxWidth: 900,
+        fallbackMaxBytes: 120000,
+      });
       setEditForm((prev) => ({
         ...prev,
-        imagesText: prev.imagesText.trim() ? `${dataUrl}\n${prev.imagesText}` : dataUrl,
+        imagesText: prev.imagesText.trim() ? `${src}\n${prev.imagesText}` : src,
       }));
-      showToast('Compressed and added photo to gallery');
+      showToast(
+        storage === 'r2'
+          ? 'Uploaded WebP photo to Cloudflare R2'
+          : 'Compressed and added photo to gallery'
+      );
     } catch (err) {
       setEditorError(err instanceof Error ? err.message : 'Could not process image.');
     } finally {
+      setUploadingPhoto(false);
       e.target.value = '';
     }
   };
@@ -364,6 +373,7 @@ export const ProductEditorDialog: React.FC<ProductEditorDialogProps> = ({
               type="file"
               accept="image/*"
               className="field-input"
+              disabled={uploadingPhoto || savingProduct}
               onChange={handleUploadProductPhoto}
             />
           </div>
@@ -401,8 +411,14 @@ export const ProductEditorDialog: React.FC<ProductEditorDialogProps> = ({
         </p>
 
         <div className="cta-row">
-          <button type="submit" className="btn btn-primary" disabled={savingProduct}>
-            {savingProduct ? 'Saving...' : isNewProduct ? 'Add Item' : 'Save Changes'}
+          <button type="submit" className="btn btn-primary" disabled={savingProduct || uploadingPhoto}>
+            {uploadingPhoto
+              ? 'Uploading photo...'
+              : savingProduct
+                ? 'Saving...'
+                : isNewProduct
+                  ? 'Add Item'
+                  : 'Save Changes'}
           </button>
           <button type="button" className="btn btn-outline" onClick={onClose}>
             Cancel

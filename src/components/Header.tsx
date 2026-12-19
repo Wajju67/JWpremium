@@ -23,6 +23,8 @@ export const Header: React.FC = () => {
   } = useStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const showAvatarImg = Boolean(user && photoURL && failedAvatarUrl !== photoURL);
 
   const validProductIds = new Set(products.map((p) => p.id));
   const cartCount = cart.reduce(
@@ -162,8 +164,15 @@ export const Header: React.FC = () => {
               aria-label={user ? `Profile (${firstName})` : 'Sign in to your account'}
               onClick={() => navigate(user ? 'profile' : 'account')}
             >
-              {user && photoURL ? (
-                <img src={photoURL} alt="" className="header-avatar-img" width={22} height={22} />
+              {showAvatarImg ? (
+                <img
+                  src={photoURL}
+                  alt=""
+                  className="header-avatar-img"
+                  width={22}
+                  height={22}
+                  onError={() => setFailedAvatarUrl(photoURL)}
+                />
               ) : (
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                   <circle cx="12" cy="8" r="4" />

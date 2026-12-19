@@ -4,6 +4,7 @@ export type OrderStatus = 'placed' | 'processing' | 'shipped' | 'delivered' | 'c
 export type HeroCategory = 'all' | 'jackets' | 'watches';
 export type RouteView = 'store' | 'account' | 'profile' | 'admin';
 export type ColorSchemePreference = 'system' | 'light' | 'dark';
+export type PolicyTopic = 'shipping' | 'warranty' | 'materials' | 'returns';
 
 export interface Product {
   id: string;
