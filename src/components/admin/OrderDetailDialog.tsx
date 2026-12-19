@@ -1,14 +1,20 @@
 import React from 'react';
 import { formatINR } from '../../lib/format';
+import { getPaymentMethodLabel, getPaymentStatusLabel } from '../../lib/payment';
 import type { OrderRecord } from '../../types';
 import { NativeDialog } from '../NativeDialog';
 
 interface OrderDetailDialogProps {
   order: OrderRecord | null;
   onClose: () => void;
+  showToast?: (msg: string) => void;
 }
 
-export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({ order, onClose }) => {
+export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
+  order,
+  onClose,
+  showToast,
+}) => {
   return (
     <NativeDialog
       open={Boolean(order)}
@@ -31,6 +37,62 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({ order, onC
               {order.shippingAddress?.street}, {order.shippingAddress?.city},{' '}
               {order.shippingAddress?.state} – {order.shippingAddress?.postalCode}
             </div>
+          </div>
+
+          <div className="order-card">
+            <div className="order-card-head">
+              <strong>Payment</strong>
+              <span className="order-pill">
+                {getPaymentStatusLabel(order.paymentStatus)}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+              <span className="product-sub">Method</span>
+              <span style={{ fontWeight: 600 }}>{getPaymentMethodLabel(order.paymentMethod)}</span>
+            </div>
+            {order.paymentUpiId ? (
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}
+              >
+                <span className="product-sub">Payee UPI ID</span>
+                <code style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>
+                  {order.paymentUpiId}
+                </code>
+              </div>
+            ) : null}
+            {order.paymentUtr ? (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginBottom: '4px',
+                }}
+              >
+                <span className="product-sub">UTR / Reference</span>
+                <button
+                  type="button"
+                  className="utr-copy-chip"
+                  onClick={() => {
+                    navigator.clipboard
+                      .writeText(order.paymentUtr || '')
+                      .then(() => showToast?.('UTR copied to clipboard'))
+                      .catch(() => showToast?.('Could not copy UTR'));
+                  }}
+                >
+                  {order.paymentUtr} (Copy)
+                </button>
+              </div>
+            ) : null}
+            {typeof order.codFee === 'number' && order.codFee > 0 ? (
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}
+              >
+                <span className="product-sub">COD Handling Fee</span>
+                <span style={{ fontFamily: 'var(--font-mono)' }}>{formatINR(order.codFee)}</span>
+              </div>
+            ) : null}
           </div>
 
           <div className="order-card">

@@ -39,6 +39,12 @@ import {
   sanitizeImageSource,
 } from './format';
 import type { RequestedOrderLine } from './order';
+import {
+  DEFAULT_PAYMENT_SETTINGS,
+  isValidUpiId,
+  normalizeUtr,
+  sanitizePaymentSettings,
+} from './payment';
 import type {
   AdminAccessStatus,
   AnnouncementContent,
@@ -48,6 +54,9 @@ import type {
   HeroSlide,
   OrderRecord,
   OrderStatus,
+  PaymentMethod,
+  PaymentSettings,
+  PaymentStatus,
   Product,
   SavedAddress,
   ShippingAddress,
@@ -441,11 +450,21 @@ export async function logout(): Promise<void> {
   await signOut(firebaseAuth);
 }
 
+export interface CreateOrderResult {
+  orderId: string;
+  subtotal: number;
+  codFee: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  paymentUtr?: string;
+}
+
 /**
  * Places an order through the trusted `/api/orders` server endpoint.
  * The server verifies the Firebase Auth ID token, reads current catalog prices/stock,
- * recalculates item names, variant prices, bundle discounts, and subtotal, deducts stock,
- * and creates the order atomically inside a server-side Firestore transaction.
+ * recalculates item names, variant prices, bundle discounts, COD fees, and subtotal,
+ * validates payment settings/UTR, deducts stock, and creates the order atomically
+ * inside a server-side Firestore transaction.
  */
 export async function createOrder(
   user: User,
@@ -453,8 +472,10 @@ export async function createOrder(
     shippingAddress: ShippingAddress;
     items: RequestedOrderLine[];
     expectedSubtotal?: number;
+    paymentMethod: PaymentMethod;
+    paymentUtr?: string;
   }
-): Promise<string> {
+): Promise<CreateOrderResult> {
   const { auth: firebaseAuth } = requireReady();
 
   const rawItems = (Array.isArray(payload.items) ? payload.items : [])
@@ -482,6 +503,9 @@ export async function createOrder(
     postalCode: clampString(payload.shippingAddress.postalCode, 20),
   };
 
+  const paymentMethod: PaymentMethod = payload.paymentMethod === 'upi' ? 'upi' : 'cod';
+  const paymentUtr = paymentMethod === 'upi' ? normalizeUtr(payload.paymentUtr) : undefined;
+
   const activeUser = firebaseAuth.currentUser || user;
   const idToken = await activeUser.getIdToken();
   const endpoint = import.meta.env.VITE_CREATE_ORDER_URL || '/api/orders';
@@ -496,6 +520,8 @@ export async function createOrder(
       shippingAddress: cleanAddress,
       items: rawItems,
       expectedSubtotal: payload.expectedSubtotal,
+      paymentMethod,
+      ...(paymentUtr ? { paymentUtr } : {}),
     }),
   });
 
@@ -503,13 +529,27 @@ export async function createOrder(
   const body = contentType.includes('application/json')
     ? ((await res.json().catch(() => null)) as {
         orderId?: string;
+        subtotal?: number;
+        codFee?: number;
+        paymentMethod?: PaymentMethod;
+        paymentStatus?: PaymentStatus;
+        paymentUtr?: string;
         error?: string;
         code?: string;
       } | null)
     : null;
 
   if (res.ok && body?.orderId) {
-    return body.orderId;
+    return {
+      orderId: body.orderId,
+      subtotal: Number(body.subtotal ?? payload.expectedSubtotal ?? 0),
+      codFee: Number(body.codFee ?? 0),
+      paymentMethod: body.paymentMethod === 'upi' ? 'upi' : paymentMethod,
+      paymentStatus:
+        body.paymentStatus ||
+        (paymentMethod === 'upi' ? 'pending_verification' : 'cod_pending'),
+      ...(body.paymentUtr ? { paymentUtr: body.paymentUtr } : paymentUtr ? { paymentUtr } : {}),
+    };
   }
 
   if (res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
@@ -532,6 +572,22 @@ function mapOrderDoc(
     data.createdAt && typeof data.createdAt.toMillis === 'function'
       ? data.createdAt.toMillis()
       : 0;
+  const paymentMethod: PaymentMethod | undefined =
+    data.paymentMethod === 'upi' || data.paymentMethod === 'cod'
+      ? data.paymentMethod
+      : undefined;
+  const validPaymentStatuses: PaymentStatus[] = [
+    'pending_verification',
+    'paid',
+    'cod_pending',
+    'failed',
+    'refunded',
+  ];
+  const paymentStatus: PaymentStatus | undefined =
+    data.paymentStatus && validPaymentStatuses.includes(data.paymentStatus)
+      ? data.paymentStatus
+      : undefined;
+
   return {
     id,
     userId: data.userId,
@@ -542,6 +598,15 @@ function mapOrderDoc(
     subtotal: Number(data.subtotal || 0),
     currency: 'INR',
     status: data.status || 'placed',
+    ...(paymentMethod ? { paymentMethod } : {}),
+    ...(paymentStatus ? { paymentStatus } : {}),
+    ...(typeof data.paymentUtr === 'string' && data.paymentUtr ? { paymentUtr: data.paymentUtr } : {}),
+    ...(typeof data.paymentUpiId === 'string' && data.paymentUpiId
+      ? { paymentUpiId: data.paymentUpiId }
+      : {}),
+    ...(typeof data.codFee === 'number' && Number.isFinite(data.codFee)
+      ? { codFee: data.codFee }
+      : {}),
     createdMillis,
   };
 }
@@ -923,6 +988,26 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus): P
   await updateDoc(doc(firestore, 'orders', cleanId), { status });
 }
 
+export async function updateOrderPaymentStatus(
+  orderId: string,
+  paymentStatus: PaymentStatus
+): Promise<void> {
+  const { db: firestore } = requireReady();
+  const cleanId = clampString(orderId, 120);
+  if (!cleanId) throw new Error('Order ID is required.');
+  const allowed: PaymentStatus[] = [
+    'pending_verification',
+    'paid',
+    'cod_pending',
+    'failed',
+    'refunded',
+  ];
+  if (!allowed.includes(paymentStatus)) {
+    throw new Error('Invalid payment status.');
+  }
+  await updateDoc(doc(firestore, 'orders', cleanId), { paymentStatus });
+}
+
 function sanitizeHeroCategory(cat: unknown): HeroCategory {
   return cat === 'all' || cat === 'jackets' || cat === 'watches' ? cat : 'jackets';
 }
@@ -1079,6 +1164,57 @@ export async function saveAnnouncementContent(
 export async function resetAnnouncementContent(): Promise<void> {
   const { db: firestore } = requireReady();
   await deleteDoc(doc(firestore, 'siteContent', 'announcement'));
+}
+
+export function subscribePaymentSettings(
+  onData: (settings: PaymentSettings | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const { db: firestore } = requireReady();
+  return onSnapshot(
+    doc(firestore, 'siteContent', 'payment'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(sanitizePaymentSettings(snap.data() as Partial<PaymentSettings>));
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function savePaymentSettings(
+  input: PaymentSettings
+): Promise<PaymentSettings> {
+  const { db: firestore } = requireReady();
+  const rawUpiId = clampString(input.upiId || '', 120);
+  if (input.upiEnabled && !rawUpiId) {
+    throw new Error('Enter a valid UPI ID (e.g. yourname@okicici) before enabling UPI payments.');
+  }
+  if (rawUpiId && !isValidUpiId(rawUpiId)) {
+    throw new Error('Please enter a valid UPI ID format (e.g. yourstore@upi or name@okhdfcbank).');
+  }
+  if (!input.upiEnabled && !input.codEnabled) {
+    throw new Error('At least one payment method (UPI or Cash on Delivery) must stay enabled.');
+  }
+  const payload = sanitizePaymentSettings({
+    ...input,
+    upiId: rawUpiId,
+    upiPayeeName: clampString(input.upiPayeeName || '', 80) || DEFAULT_PAYMENT_SETTINGS.upiPayeeName,
+  });
+  await setDoc(doc(firestore, 'siteContent', 'payment'), {
+    ...payload,
+    updatedAt: serverTimestamp(),
+  });
+  return payload;
+}
+
+export async function resetPaymentSettings(): Promise<void> {
+  const { db: firestore } = requireReady();
+  await deleteDoc(doc(firestore, 'siteContent', 'payment'));
 }
 
 export async function subscribeNewsletter(email: string): Promise<string> {

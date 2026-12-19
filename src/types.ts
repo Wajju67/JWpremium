@@ -1,6 +1,13 @@
 export type ProductCategory = 'jackets' | 'watches';
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
 export type OrderStatus = 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+export type PaymentMethod = 'upi' | 'cod';
+export type PaymentStatus =
+  | 'pending_verification'
+  | 'paid'
+  | 'cod_pending'
+  | 'failed'
+  | 'refunded';
 export type HeroCategory = 'all' | 'jackets' | 'watches';
 export type RouteView = 'store' | 'account' | 'profile' | 'admin';
 export type ColorSchemePreference = 'system' | 'light' | 'dark';
@@ -76,7 +83,22 @@ export interface OrderRecord {
   subtotal: number;
   currency: 'INR';
   status: OrderStatus;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  paymentUtr?: string;
+  paymentUpiId?: string;
+  codFee?: number;
   createdMillis: number;
+}
+
+export interface PaymentSettings {
+  upiEnabled: boolean;
+  upiId: string;
+  upiPayeeName: string;
+  upiNote: string;
+  codEnabled: boolean;
+  codFee: number;
+  codMaxAmount: number;
 }
 
 export interface HeroSlide {

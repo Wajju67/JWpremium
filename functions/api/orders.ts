@@ -1,7 +1,12 @@
 import { PAIRINGS, STARTER_PRODUCTS } from '../../src/data/starterProducts';
 import { buildAuthoritativeOrder, type RequestedOrderLine } from '../../src/lib/order';
+import {
+  DEFAULT_PAYMENT_SETTINGS,
+  sanitizePaymentSettings,
+  validateCheckoutPayment,
+} from '../../src/lib/payment';
 import { clampString } from '../../src/lib/pricing';
-import type { Product, ShippingAddress, StockStatus } from '../../src/types';
+import type { PaymentSettings, Product, ShippingAddress, StockStatus } from '../../src/types';
 import {
   decodeFirestoreFields,
   encodeFirestoreValue,
@@ -156,6 +161,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     shippingAddress?: unknown;
     items?: unknown;
     expectedSubtotal?: unknown;
+    paymentMethod?: unknown;
+    paymentUtr?: unknown;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -195,6 +202,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     );
   }
 
+  if (body?.paymentMethod !== 'upi' && body?.paymentMethod !== 'cod') {
+    return Response.json(
+      { error: 'Please select a valid payment method (UPI or Cash on Delivery).' },
+      { status: 400 }
+    );
+  }
+
   const expectedSubtotal =
     typeof body?.expectedSubtotal === 'number' && Number.isFinite(body.expectedSubtotal)
       ? body.expectedSubtotal
@@ -225,6 +239,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
     const distinctProductIds = Array.from(new Set(requestedItems.map((i) => i.id)));
     const userDocPath = `projects/${projectId}/databases/(default)/documents/users/${verifiedUser.uid}`;
+    const paymentDocPath = `projects/${projectId}/databases/(default)/documents/siteContent/payment`;
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const beginRes = await firestoreFetch(accessToken, `${dbBase}/documents:beginTransaction`, {
@@ -258,8 +273,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
                 (id) => `projects/${projectId}/databases/(default)/documents/products/${id}`
               ),
               userDocPath,
+              paymentDocPath,
             ]
-          : [userDocPath];
+          : [userDocPath, paymentDocPath];
 
         const batchGetRes = await firestoreFetch(accessToken, `${dbBase}/documents:batchGet`, {
           method: 'POST',
@@ -284,12 +300,18 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         const catalogById = new Map<string, Product>();
         let userDocExists = false;
         let userDocName = '';
+        let paymentSettings: PaymentSettings = { ...DEFAULT_PAYMENT_SETTINGS };
 
         for (const entry of batchResults) {
           if (!entry.found) continue;
           const docPath = entry.found.name;
           if (docPath === userDocPath) {
             userDocExists = true;
+          } else if (docPath === paymentDocPath) {
+            const decodedPayment = decodeFirestoreFields(entry.found.fields || {});
+            paymentSettings = sanitizePaymentSettings(
+              decodedPayment as Partial<PaymentSettings>
+            );
           } else {
             const parts = docPath.split('/');
             const prodId = parts[parts.length - 1];
@@ -321,10 +343,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
           catalogById,
           PAIRINGS,
           {
-            expectedSubtotal,
             deductStock: hasLiveCatalog,
           }
         );
+
+        const validatedPayment = validateCheckoutPayment(
+          body.paymentMethod,
+          body.paymentUtr,
+          authoritative.subtotal,
+          paymentSettings
+        );
+
+        if (
+          expectedSubtotal !== undefined &&
+          Math.abs(validatedPayment.payableTotal - expectedSubtotal) > 0.01
+        ) {
+          throw new HttpError(
+            409,
+            'Order total or payment fee changed while you were checking out. Please review your bag and try again.'
+          );
+        }
 
         const nowIso = new Date().toISOString();
         const orderId = generateOrderId();
@@ -361,20 +399,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
           });
         }
 
+        const orderFields: Record<string, FirestoreValue> = {
+          userId: { stringValue: verifiedUser.uid },
+          customerName: { stringValue: customerName },
+          customerEmail: { stringValue: customerEmail },
+          shippingAddress: encodeFirestoreValue(cleanAddress),
+          items: encodeFirestoreValue(authoritative.items),
+          subtotal: encodeFirestoreValue(validatedPayment.payableTotal),
+          currency: { stringValue: 'INR' },
+          status: { stringValue: 'placed' },
+          paymentMethod: { stringValue: validatedPayment.paymentMethod },
+          paymentStatus: { stringValue: validatedPayment.paymentStatus },
+          codFee: encodeFirestoreValue(validatedPayment.codFee),
+          createdAt: { timestampValue: nowIso },
+        };
+
+        if (validatedPayment.paymentUtr) {
+          orderFields.paymentUtr = { stringValue: validatedPayment.paymentUtr };
+        }
+        if (validatedPayment.paymentUpiId) {
+          orderFields.paymentUpiId = { stringValue: validatedPayment.paymentUpiId };
+        }
+
         writes.push({
           update: {
             name: orderDocPath,
-            fields: {
-              userId: { stringValue: verifiedUser.uid },
-              customerName: { stringValue: customerName },
-              customerEmail: { stringValue: customerEmail },
-              shippingAddress: encodeFirestoreValue(cleanAddress),
-              items: encodeFirestoreValue(authoritative.items),
-              subtotal: encodeFirestoreValue(authoritative.subtotal),
-              currency: { stringValue: 'INR' },
-              status: { stringValue: 'placed' },
-              createdAt: { timestampValue: nowIso },
-            },
+            fields: orderFields,
           },
           currentDocument: { exists: false },
         });
@@ -405,9 +455,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
             {
               orderId,
               items: authoritative.items,
-              subtotal: authoritative.subtotal,
+              subtotal: validatedPayment.payableTotal,
+              codFee: validatedPayment.codFee,
               currency: 'INR',
               status: 'placed',
+              paymentMethod: validatedPayment.paymentMethod,
+              paymentStatus: validatedPayment.paymentStatus,
+              ...(validatedPayment.paymentUtr ? { paymentUtr: validatedPayment.paymentUtr } : {}),
             },
             { status: 200 }
           );

@@ -5,6 +5,7 @@ import { HeroTab } from '../components/admin/HeroTab';
 import { InventoryTab } from '../components/admin/InventoryTab';
 import { OrderDetailDialog } from '../components/admin/OrderDetailDialog';
 import { OrdersTab } from '../components/admin/OrdersTab';
+import { PaymentsTab } from '../components/admin/PaymentsTab';
 import { ProductEditorDialog } from '../components/admin/ProductEditorDialog';
 import { createEmptyProductForm, type AdminTab, type ProductFormState } from '../components/admin/types';
 import { useStore } from '../context/StoreContext';
@@ -24,6 +25,7 @@ export const AdminPage: React.FC = () => {
     hasCloudCatalog,
     hero,
     announcement,
+    paymentSettings,
     navigate,
     showToast,
   } = useStore();
@@ -222,6 +224,7 @@ export const AdminPage: React.FC = () => {
           [
             ['inventory', `Inventory (${cloudProducts.length})`],
             ['orders', `Orders (${orders.length})`],
+            ['payments', 'Payments'],
             ['arrange', 'Arrange Order'],
             ['hero', 'Hero Banner'],
             ['announcement', 'Announcement Bar'],
@@ -257,6 +260,10 @@ export const AdminPage: React.FC = () => {
         />
       ) : null}
 
+      {activeTab === 'payments' ? (
+        <PaymentsTab paymentSettings={paymentSettings} showToast={showToast} />
+      ) : null}
+
       {activeTab === 'arrange' ? (
         <ArrangeTab cloudProducts={cloudProducts} showToast={showToast} />
       ) : null}
@@ -275,7 +282,11 @@ export const AdminPage: React.FC = () => {
         showToast={showToast}
       />
 
-      <OrderDetailDialog order={selectedOrder} onClose={() => setSelectedOrder(null)} />
+      <OrderDetailDialog
+        order={selectedOrder}
+        onClose={() => setSelectedOrder(null)}
+        showToast={showToast}
+      />
     </div>
   );
 };

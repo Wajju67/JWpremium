@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { AnnouncementContent, HeroContent, Product } from '../types';
+import type { AnnouncementContent, HeroContent, PaymentSettings, Product } from '../types';
 
 export interface CatalogContextValue {
   products: Product[];
@@ -8,6 +8,7 @@ export interface CatalogContextValue {
   hero: HeroContent;
   announcement: AnnouncementContent;
   announcementReady: boolean;
+  paymentSettings: PaymentSettings;
 }
 
 export const CatalogContext = createContext<CatalogContextValue | null>(null);

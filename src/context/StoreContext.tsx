@@ -39,6 +39,7 @@ import type {
   CartItem,
   ColorSchemePreference,
   HeroContent,
+  PaymentSettings,
   PolicyTopic,
   Product,
   ProductCategory,
@@ -127,6 +128,7 @@ interface StoreContextValue {
   hero: HeroContent;
   announcement: AnnouncementContent;
   announcementReady: boolean;
+  paymentSettings: PaymentSettings;
   cart: CartItem[];
   wishlist: string[];
   activeCategory: 'all' | ProductCategory;
@@ -180,6 +182,7 @@ const StoreStateProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     hero,
     announcement,
     announcementReady,
+    paymentSettings,
   } = useCatalog();
 
   const [cart, setCart] = useState<CartItem[]>(() => loadStorage<CartItem[]>(CART_KEY, []));
@@ -747,6 +750,7 @@ const StoreStateProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hero,
       announcement,
       announcementReady,
+      paymentSettings,
       cart,
       wishlist,
       activeCategory,
@@ -800,6 +804,7 @@ const StoreStateProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hero,
       announcement,
       announcementReady,
+      paymentSettings,
       cart,
       wishlist,
       activeCategory,

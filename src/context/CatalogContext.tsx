@@ -6,9 +6,11 @@ import {
   subscribeAnnouncementContent,
   subscribeCatalogProducts,
   subscribeHeroContent,
+  subscribePaymentSettings,
 } from '../lib/firebase';
+import { DEFAULT_PAYMENT_SETTINGS } from '../lib/payment';
 import { ANNOUNCEMENT_KEY, loadStorage, saveStorage } from '../lib/storage';
-import type { AnnouncementContent, HeroContent, Product } from '../types';
+import type { AnnouncementContent, HeroContent, PaymentSettings, Product } from '../types';
 
 export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [products, setProducts] = useState<Product[]>(STARTER_PRODUCTS);
@@ -26,6 +28,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return false;
     }
   });
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(DEFAULT_PAYMENT_SETTINGS);
 
   useEffect(() => {
     if (!isConfigured()) {
@@ -68,11 +71,16 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     );
 
+    const unsubPayment = subscribePaymentSettings((remotePayment) => {
+      setPaymentSettings(remotePayment || DEFAULT_PAYMENT_SETTINGS);
+    });
+
     return () => {
       window.clearTimeout(fallbackTimer);
       unsubProducts();
       unsubHero();
       unsubAnnouncement();
+      unsubPayment();
     };
   }, []);
 
@@ -84,8 +92,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       hero,
       announcement,
       announcementReady,
+      paymentSettings,
     }),
-    [products, hasCloudCatalog, catalogLoaded, hero, announcement, announcementReady]
+    [products, hasCloudCatalog, catalogLoaded, hero, announcement, announcementReady, paymentSettings]
   );
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;

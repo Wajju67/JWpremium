@@ -1,6 +1,6 @@
 import type { ProductCategory, StockStatus } from '../../types';
 
-export type AdminTab = 'inventory' | 'orders' | 'arrange' | 'hero' | 'announcement';
+export type AdminTab = 'inventory' | 'orders' | 'payments' | 'arrange' | 'hero' | 'announcement';
 
 export interface ProductFormState {
   id: string;

@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatINR, formatOrderDate } from '../../lib/format';
+import { getPaymentMethodLabel, getPaymentStatusLabel } from '../../lib/payment';
 import type { OrderRecord } from '../../types';
 
 interface OrdersTabProps {
@@ -72,12 +73,25 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                     ))}
                   </div>
                 ) : null}
-                <p style={{ fontSize: '13px', margin: '0 0 6px' }}>
+                <p style={{ fontSize: '13px', margin: '0 0 8px' }}>
                   {order.items.map((i) => `${i.qty}× ${i.name} (${i.variant})`).join(', ')}
                 </p>
-                <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '14px' }}>
-                  {formatINR(order.subtotal)}
-                </strong>
+                <div className="order-payment-row">
+                  <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '14px' }}>
+                    {formatINR(order.subtotal)}
+                  </strong>
+                  {order.paymentMethod ? (
+                    <span className="product-sub">
+                      {getPaymentMethodLabel(order.paymentMethod)} ·{' '}
+                      <span
+                        className={`payment-status-text ${order.paymentStatus === 'paid' ? 'is-paid' : order.paymentStatus === 'pending_verification' ? 'is-pending' : ''}`}
+                      >
+                        {getPaymentStatusLabel(order.paymentStatus)}
+                      </span>
+                      {order.paymentUtr ? ` · UTR ${order.paymentUtr}` : ''}
+                    </span>
+                  ) : null}
+                </div>
               </article>
             );
           })}
