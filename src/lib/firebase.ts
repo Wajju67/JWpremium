@@ -23,11 +23,9 @@ import {
   addDoc,
   query,
   where,
-  limit,
   getDocs,
   onSnapshot,
   writeBatch,
-  runTransaction,
   serverTimestamp,
   type Firestore,
   type Unsubscribe,
@@ -40,6 +38,7 @@ import {
   resizeImageToBlob,
   sanitizeImageSource,
 } from './format';
+import type { RequestedOrderLine } from './order';
 import type {
   AdminAccessStatus,
   AnnouncementContent,
@@ -47,7 +46,6 @@ import type {
   HeroCategory,
   HeroContent,
   HeroSlide,
-  OrderItem,
   OrderRecord,
   OrderStatus,
   Product,
@@ -444,48 +442,35 @@ export async function logout(): Promise<void> {
 }
 
 /**
- * Places an order atomically via a Firestore transaction:
- * 1. Verifies each item against live Firestore catalog stock (when catalog is seeded).
- * 2. Deducts stockCount and transitions stockStatus cleanly.
- * 3. Creates the order document and clears the user's persisted bag in one commit.
- * Note: For full server-side price/stock/payment enforcement on Blaze plan,
- * move this logic into a callable Cloud Function and restrict `products` updates to admins only.
+ * Places an order through the trusted `/api/orders` server endpoint.
+ * The server verifies the Firebase Auth ID token, reads current catalog prices/stock,
+ * recalculates item names, variant prices, bundle discounts, and subtotal, deducts stock,
+ * and creates the order atomically inside a server-side Firestore transaction.
  */
 export async function createOrder(
   user: User,
-  payload: { shippingAddress: ShippingAddress; items: OrderItem[]; subtotal: number }
+  payload: {
+    shippingAddress: ShippingAddress;
+    items: RequestedOrderLine[];
+    expectedSubtotal?: number;
+  }
 ): Promise<string> {
-  const { db: firestore } = requireReady();
+  const { auth: firebaseAuth } = requireReady();
 
-  const cleanItems = (Array.isArray(payload.items) ? payload.items : [])
+  const rawItems = (Array.isArray(payload.items) ? payload.items : [])
     .filter((item) => item && typeof item.id === 'string' && Number(item.qty) > 0)
     .slice(0, 50)
-    .map((item) => {
-      const id = clampString(item.id, 80);
-      const parsedPrice = Number(item.unitPrice);
-      const unitPrice =
-        Number.isFinite(parsedPrice) && parsedPrice >= 0
-          ? Math.min(10000000, Math.round(parsedPrice * 100) / 100)
-          : 0;
-      return {
-        id,
-        name: clampString(item.name, 120) || id,
-        variant: clampString(item.variant, 60) || 'Standard',
-        qty: Math.min(99, Math.max(1, Math.floor(Number(item.qty)))),
-        unitPrice,
-      };
-    })
+    .map((item) => ({
+      id: clampString(item.id, 80),
+      variant: clampString(item.variant, 60) || 'Standard',
+      qty: Math.min(99, Math.max(1, Math.floor(Number(item.qty)))),
+    }))
     .filter((item) => item.id.length > 0);
 
-  if (cleanItems.length === 0) {
+  if (rawItems.length === 0) {
     throw new Error(
       'Your shopping bag is empty. Please add at least one item before placing an order.'
     );
-  }
-
-  const cleanSubtotal = Math.round(Number(payload.subtotal) * 100) / 100;
-  if (!Number.isFinite(cleanSubtotal) || cleanSubtotal <= 0 || cleanSubtotal > 100000000) {
-    throw new Error('Order total must be between ₹1 and ₹10,00,00,000.');
   }
 
   const cleanAddress: ShippingAddress = {
@@ -497,101 +482,43 @@ export async function createOrder(
     postalCode: clampString(payload.shippingAddress.postalCode, 20),
   };
 
-  const requestedQtyByProduct = new Map<string, { qty: number; name: string }>();
-  for (const item of cleanItems) {
-    const prev = requestedQtyByProduct.get(item.id);
-    requestedQtyByProduct.set(item.id, {
-      qty: (prev?.qty || 0) + item.qty,
-      name: item.name || prev?.name || item.id,
-    });
-  }
+  const activeUser = firebaseAuth.currentUser || user;
+  const idToken = await activeUser.getIdToken();
+  const endpoint = import.meta.env.VITE_CREATE_ORDER_URL || '/api/orders';
 
-  const catalogProbe = await getDocs(query(collection(firestore, 'products'), limit(1)));
-  const hasLiveCatalog = !catalogProbe.empty;
-
-  const orderRef = doc(collection(firestore, 'orders'));
-  const userDocRef = doc(firestore, 'users', user.uid);
-
-  await runTransaction(firestore, async (transaction) => {
-    const stockUpdates: Array<{
-      ref: ReturnType<typeof doc>;
-      stockCount: number;
-      stockStatus: StockStatus;
-    }> = [];
-
-    if (hasLiveCatalog) {
-      for (const [productId, meta] of requestedQtyByProduct.entries()) {
-        const prodRef = doc(firestore, 'products', productId);
-        const prodSnap = await transaction.get(prodRef);
-        if (!prodSnap.exists()) {
-          throw new Error(`"${meta.name}" is no longer available in the catalog.`);
-        }
-        const prodData = prodSnap.data() as Partial<Product>;
-        const prodName = prodData.name || meta.name;
-        const currentStock = Math.max(0, Math.floor(Number(prodData.stockCount ?? 0)));
-        const currentStatus = normalizeStockStatus(prodData.stockStatus, currentStock);
-
-        if (currentStatus === 'out_of_stock' || currentStock <= 0) {
-          throw new Error(`"${prodName}" is currently out of stock.`);
-        }
-        if (meta.qty > currentStock) {
-          throw new Error(
-            `Only ${currentStock} unit${currentStock === 1 ? '' : 's'} of "${prodName}" left in stock.`
-          );
-        }
-
-        const nextStock = currentStock - meta.qty;
-        const nextStatus: StockStatus =
-          nextStock <= 0
-            ? 'out_of_stock'
-            : nextStock <= 3
-              ? 'low_stock'
-              : currentStatus === 'low_stock'
-                ? 'low_stock'
-                : 'in_stock';
-
-        stockUpdates.push({
-          ref: prodRef,
-          stockCount: nextStock,
-          stockStatus: nextStatus,
-        });
-      }
-    }
-
-    const userSnap = await transaction.get(userDocRef);
-
-    for (const update of stockUpdates) {
-      transaction.update(update.ref, {
-        stockCount: update.stockCount,
-        stockStatus: update.stockStatus,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    transaction.set(orderRef, {
-      userId: user.uid,
-      customerName: clampString(
-        user.displayName || getPendingSignUpName(user.email) || cleanAddress.fullName,
-        120
-      ),
-      customerEmail: clampString(user.email || '', 200),
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
       shippingAddress: cleanAddress,
-      items: cleanItems,
-      subtotal: cleanSubtotal,
-      currency: 'INR',
-      status: 'placed',
-      createdAt: serverTimestamp(),
-    });
-
-    if (userSnap.exists()) {
-      transaction.update(userDocRef, {
-        cart: [],
-        updatedAt: serverTimestamp(),
-      });
-    }
+      items: rawItems,
+      expectedSubtotal: payload.expectedSubtotal,
+    }),
   });
 
-  return orderRef.id;
+  const contentType = res.headers.get('content-type') || '';
+  const body = contentType.includes('application/json')
+    ? ((await res.json().catch(() => null)) as {
+        orderId?: string;
+        error?: string;
+        code?: string;
+      } | null)
+    : null;
+
+  if (res.ok && body?.orderId) {
+    return body.orderId;
+  }
+
+  if (res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
+    throw new Error(
+      'Order API endpoint (/api/orders) is unavailable on this host. Serve the app via Cloudflare Pages with FIREBASE_SERVICE_ACCOUNT_JSON configured.'
+    );
+  }
+
+  throw new Error(body?.error || 'Could not place your order. Please try again.');
 }
 
 function mapOrderDoc(
@@ -791,6 +718,39 @@ function sanitizeProductPayload(input: Partial<Product> & { id: string }, docId:
   };
 }
 
+function mapProductDoc(docId: string, rawData: unknown): Product {
+  const data = rawData as Partial<Product> & {
+    createdAt?: { toMillis?: () => number };
+  };
+  const createdMillis =
+    data.createdAt && typeof data.createdAt.toMillis === 'function'
+      ? data.createdAt.toMillis()
+      : 0;
+  const images = sanitizeProductImages(data.images, data.image);
+  const variants =
+    Array.isArray(data.variants) && data.variants.length > 0 ? data.variants : ['Standard'];
+  return {
+    id: data.id || docId,
+    category: data.category === 'watches' ? 'watches' : 'jackets',
+    categoryLabel: data.categoryLabel || (data.category === 'watches' ? 'Watch' : 'Jacket'),
+    badge: data.badge || '',
+    name: data.name || 'Untitled Piece',
+    subtitle: data.subtitle || '',
+    price: Number(data.price || 0),
+    variantPrices: sanitizeVariantPrices(data.variantPrices, variants),
+    stockStatus: normalizeStockStatus(data.stockStatus, data.stockCount),
+    stockCount: typeof data.stockCount === 'number' ? data.stockCount : 12,
+    image: images[0] || data.image || 'images/jw-jacket-1.webp',
+    images,
+    variants,
+    variantLabel: data.variantLabel || 'Select Option',
+    description: data.description || '',
+    highlights: Array.isArray(data.highlights) ? data.highlights : [],
+    sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+    createdMillis,
+  };
+}
+
 export function subscribeCatalogProducts(
   onData: (products: Product[]) => void,
   onError?: (err: unknown) => void
@@ -801,36 +761,7 @@ export function subscribeCatalogProducts(
     (snapshot) => {
       const items: Product[] = [];
       snapshot.forEach((docSnap) => {
-        const data = docSnap.data() as Partial<Product> & {
-          createdAt?: { toMillis?: () => number };
-        };
-        const createdMillis =
-          data.createdAt && typeof data.createdAt.toMillis === 'function'
-            ? data.createdAt.toMillis()
-            : 0;
-        const images = sanitizeProductImages(data.images, data.image);
-        const variants =
-          Array.isArray(data.variants) && data.variants.length > 0 ? data.variants : ['Standard'];
-        items.push({
-          id: data.id || docSnap.id,
-          category: data.category === 'watches' ? 'watches' : 'jackets',
-          categoryLabel: data.categoryLabel || (data.category === 'watches' ? 'Watch' : 'Jacket'),
-          badge: data.badge || '',
-          name: data.name || 'Untitled Piece',
-          subtitle: data.subtitle || '',
-          price: Number(data.price || 0),
-          variantPrices: sanitizeVariantPrices(data.variantPrices, variants),
-          stockStatus: normalizeStockStatus(data.stockStatus, data.stockCount),
-          stockCount: typeof data.stockCount === 'number' ? data.stockCount : 12,
-          image: images[0] || data.image || 'images/jw-jacket-1.webp',
-          images,
-          variants,
-          variantLabel: data.variantLabel || 'Select Option',
-          description: data.description || '',
-          highlights: Array.isArray(data.highlights) ? data.highlights : [],
-          sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
-          createdMillis,
-        });
+        items.push(mapProductDoc(docSnap.id, docSnap.data()));
       });
       items.sort((a, b) => {
         if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;

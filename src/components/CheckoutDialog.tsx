@@ -156,8 +156,12 @@ export const CheckoutDialog: React.FC = () => {
           state: stateName.trim(),
           postalCode: postalCode.trim(),
         },
-        items: orderItems,
-        subtotal,
+        items: orderItems.map((item) => ({
+          id: item.id,
+          variant: item.variant,
+          qty: item.qty,
+        })),
+        expectedSubtotal: subtotal,
       });
       clearCartLocalOnly();
       setConfirmedOrderId(orderId);

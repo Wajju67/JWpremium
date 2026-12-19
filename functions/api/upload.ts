@@ -1,16 +1,10 @@
-import * as jose from 'jose';
+import { HttpError, verifyFirebaseIdToken } from '../_lib/firebaseRest';
 
 interface Env {
   JW_MEDIA?: R2Bucket;
   FIREBASE_PROJECT_ID?: string;
   PUBLIC_MEDIA_BASE_URL?: string;
 }
-
-const JWKS = jose.createRemoteJWKSet(
-  new URL(
-    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
-  )
-);
 
 interface DetectedImage {
   mime: 'image/webp' | 'image/jpeg' | 'image/png';
@@ -87,28 +81,19 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     );
   }
 
-  const authHeader = request.headers.get('Authorization') || '';
-  if (!authHeader.startsWith('Bearer ')) {
-    return Response.json({ error: 'Missing Authorization token.' }, { status: 401 });
-  }
-  const idToken = authHeader.slice('Bearer '.length).trim();
   const projectId = env.FIREBASE_PROJECT_ID || 'jwpremium-67b0b';
-
-  let uid: string | undefined;
+  let uid: string;
+  let idToken: string;
   try {
-    const { payload } = await jose.jwtVerify(idToken, JWKS, {
-      issuer: `https://securetoken.google.com/${projectId}`,
-      audience: projectId,
-    });
-    uid = payload.sub;
+    const verified = await verifyFirebaseIdToken(request, projectId);
+    uid = verified.uid;
+    idToken = verified.idToken;
   } catch (err) {
+    const status = err instanceof HttpError ? err.status : 401;
     return Response.json(
       { error: err instanceof Error ? err.message : 'Invalid or expired auth token.' },
-      { status: 401 }
+      { status }
     );
-  }
-  if (!uid) {
-    return Response.json({ error: 'Invalid user token.' }, { status: 401 });
   }
 
   let formData: FormData;

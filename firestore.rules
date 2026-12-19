@@ -35,12 +35,12 @@ rules_version = '2';
 //   - sortOrder: int (required, 0..100000)
 //   - createdAt: timestamp (required, immutable after creation)
 //   - updatedAt: timestamp (required)
-//   Note: Readable by all visitors. Verified admins may create, delete, and
-//   update all product fields (except immutable id and createdAt).
-//   Authenticated customers may perform strictly constrained stock-decrement
-//   updates during checkout (only stockCount, stockStatus, and updatedAt).
-//   Moving order creation + stock deduction into a Cloud Function (Admin SDK)
-//   is recommended for full server-side verification beyond Spark-plan client rules.
+//   Note: Readable by all visitors. All client writes (`create`, `update`, and
+//   `delete`) are restricted exclusively to verified admins (`isAdmin()`),
+//   with `id` and `createdAt` immutable on update. Order-time inventory stock
+//   deductions are performed exclusively server-side via `functions/api/orders.ts`
+//   using Firebase Admin / Service Account credentials; direct client stock
+//   updates are denied.
 //
 // Collection: users
 // Document ID: {userId} (must match Firebase Auth UID)
@@ -58,7 +58,7 @@ rules_version = '2';
 // Collection: orders
 // Document ID: {orderId}
 // Fields:
-//   - userId: string (required, immutable, must equal request.auth.uid)
+//   - userId: string (required, immutable, must equal authenticated customer UID)
 //   - customerName: string (required, 1..120 chars)
 //   - customerEmail: string (required, 1..200 chars, valid email format)
 //   - shippingAddress: map (required, exact keys below):
@@ -68,16 +68,17 @@ rules_version = '2';
 //       - city: string (required, 1..100 chars)
 //       - state: string (required, 1..100 chars)
 //       - postalCode: string (required, 1..20 chars)
-//   - items: list (required, 1..50 items; all indices 0..49 validated as { id, name, variant, qty, unitPrice })
+//   - items: list (required, 1..50 items; each { id, name, variant, qty, unitPrice })
 //   - subtotal: number (int or float, required, > 0 && <= 100000000)
-//   - currency: string (required, must equal 'INR')
-//   - status: string (required, must equal 'placed' on create; verified admins may update to 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled')
+//   - currency: string (required, 'INR')
+//   - status: string (required, 'placed' on create; verified admins may update to 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled')
 //   - createdAt: timestamp (required, immutable)
-//   Note: Customers may read and create only their own orders. Verified admins
-//   may read all orders and update only the `status` field; all other fields
-//   are immutable and deletes are strictly denied.
-//   Security Note: Authoritative server-side price, stock, bundle-discount, and
-//   payment verification requires a Cloud Function (Admin SDK) beyond client-only Firestore.
+//   Note: Order creation is performed exclusively server-side via
+//   `functions/api/orders.ts` using Firebase Admin / Service Account credentials
+//   (authoritative server-side price, subtotal, bundle-discount, and inventory
+//   verification); direct client `create` and `delete` operations are strictly
+//   denied. Customers may read only their own orders. Verified admins may read
+//   all orders and update only the `status` field; all other fields are immutable.
 //
 // Collection: siteContent
 // Document ID: hero | announcement (singleton documents for storefront content)
@@ -351,151 +352,8 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
-    // Validate shippingAddress map schema, types, and length bounds
-    function isValidShippingAddress(addr) {
-      let allowedKeys = [
-        'fullName',
-        'phone',
-        'street',
-        'city',
-        'state',
-        'postalCode'
-      ];
-      return addr is map &&
-             addr.keys().hasOnly(allowedKeys) &&
-             isValidString(addr.fullName, 1, 120) &&
-             isValidString(addr.phone, 1, 30) &&
-             isValidString(addr.street, 1, 250) &&
-             isValidString(addr.city, 1, 100) &&
-             isValidString(addr.state, 1, 100) &&
-             isValidString(addr.postalCode, 1, 20);
-    }
-
-    // Validate order line item schema, types, and bounds
-    function isValidOrderItem(item) {
-      return item is map &&
-             item.keys().hasOnly(['id', 'name', 'variant', 'qty', 'unitPrice']) &&
-             isValidString(item.id, 1, 80) &&
-             isValidString(item.name, 1, 120) &&
-             isValidString(item.variant, 1, 60) &&
-             item.qty is int &&
-             item.qty >= 1 &&
-             item.qty <= 99 &&
-             (item.unitPrice is int || item.unitPrice is float) &&
-             item.unitPrice >= 0 &&
-             item.unitPrice <= 10000000;
-    }
-
-    function isValidOrderItems0To9(items, len) {
-      return isValidOrderItem(items[0]) &&
-             (len <= 1 || isValidOrderItem(items[1])) &&
-             (len <= 2 || isValidOrderItem(items[2])) &&
-             (len <= 3 || isValidOrderItem(items[3])) &&
-             (len <= 4 || isValidOrderItem(items[4])) &&
-             (len <= 5 || isValidOrderItem(items[5])) &&
-             (len <= 6 || isValidOrderItem(items[6])) &&
-             (len <= 7 || isValidOrderItem(items[7])) &&
-             (len <= 8 || isValidOrderItem(items[8])) &&
-             (len <= 9 || isValidOrderItem(items[9]));
-    }
-
-    function isValidOrderItems10To19(items, len) {
-      return isValidOrderItem(items[10]) &&
-             (len <= 11 || isValidOrderItem(items[11])) &&
-             (len <= 12 || isValidOrderItem(items[12])) &&
-             (len <= 13 || isValidOrderItem(items[13])) &&
-             (len <= 14 || isValidOrderItem(items[14])) &&
-             (len <= 15 || isValidOrderItem(items[15])) &&
-             (len <= 16 || isValidOrderItem(items[16])) &&
-             (len <= 17 || isValidOrderItem(items[17])) &&
-             (len <= 18 || isValidOrderItem(items[18])) &&
-             (len <= 19 || isValidOrderItem(items[19]));
-    }
-
-    function isValidOrderItems20To29(items, len) {
-      return isValidOrderItem(items[20]) &&
-             (len <= 21 || isValidOrderItem(items[21])) &&
-             (len <= 22 || isValidOrderItem(items[22])) &&
-             (len <= 23 || isValidOrderItem(items[23])) &&
-             (len <= 24 || isValidOrderItem(items[24])) &&
-             (len <= 25 || isValidOrderItem(items[25])) &&
-             (len <= 26 || isValidOrderItem(items[26])) &&
-             (len <= 27 || isValidOrderItem(items[27])) &&
-             (len <= 28 || isValidOrderItem(items[28])) &&
-             (len <= 29 || isValidOrderItem(items[29]));
-    }
-
-    function isValidOrderItems30To39(items, len) {
-      return isValidOrderItem(items[30]) &&
-             (len <= 31 || isValidOrderItem(items[31])) &&
-             (len <= 32 || isValidOrderItem(items[32])) &&
-             (len <= 33 || isValidOrderItem(items[33])) &&
-             (len <= 34 || isValidOrderItem(items[34])) &&
-             (len <= 35 || isValidOrderItem(items[35])) &&
-             (len <= 36 || isValidOrderItem(items[36])) &&
-             (len <= 37 || isValidOrderItem(items[37])) &&
-             (len <= 38 || isValidOrderItem(items[38])) &&
-             (len <= 39 || isValidOrderItem(items[39]));
-    }
-
-    function isValidOrderItems40To49(items, len) {
-      return isValidOrderItem(items[40]) &&
-             (len <= 41 || isValidOrderItem(items[41])) &&
-             (len <= 42 || isValidOrderItem(items[42])) &&
-             (len <= 43 || isValidOrderItem(items[43])) &&
-             (len <= 44 || isValidOrderItem(items[44])) &&
-             (len <= 45 || isValidOrderItem(items[45])) &&
-             (len <= 46 || isValidOrderItem(items[46])) &&
-             (len <= 47 || isValidOrderItem(items[47])) &&
-             (len <= 48 || isValidOrderItem(items[48])) &&
-             (len <= 49 || isValidOrderItem(items[49]));
-    }
-
-    // Validate all items in data.items (1..50 items across indices 0..49)
-    function isValidOrderItems(items) {
-      let len = items.size();
-      return isValidOrderItems0To9(items, len) &&
-             (len <= 10 || isValidOrderItems10To19(items, len)) &&
-             (len <= 20 || isValidOrderItems20To29(items, len)) &&
-             (len <= 30 || isValidOrderItems30To39(items, len)) &&
-             (len <= 40 || isValidOrderItems40To49(items, len));
-    }
-
-    // Validate order creation payload schema, business rules, and bounds.
-    // Note: Authoritative server-side price, stock, bundle-discount, and payment
-    // verification requires a Cloud Function (Admin SDK) beyond client-only Firestore.
-    function isValidOrder(data) {
-      let allowedFields = [
-        'userId',
-        'customerName',
-        'customerEmail',
-        'shippingAddress',
-        'items',
-        'subtotal',
-        'currency',
-        'status',
-        'createdAt'
-      ];
-      return hasOnlyAllowedFields(data, allowedFields) &&
-             hasRequiredFields(data, allowedFields) &&
-             data.userId is string &&
-             data.userId == request.auth.uid &&
-             isValidString(data.customerName, 1, 120) &&
-             isValidString(data.customerEmail, 1, 200) &&
-             isValidEmail(data.customerEmail) &&
-             isValidShippingAddress(data.shippingAddress) &&
-             isValidList(data.items, 1, 50) &&
-             isValidOrderItems(data.items) &&
-             (data.subtotal is int || data.subtotal is float) &&
-             data.subtotal > 0 &&
-             data.subtotal <= 100000000 &&
-             data.currency is string &&
-             data.currency == 'INR' &&
-             data.status is string &&
-             data.status == 'placed' &&
-             data.createdAt is timestamp;
-    }
-
+    // Order creation is performed exclusively server-side (functions/api/orders.ts);
+    // client creates are strictly denied (schema documented in Assumed Data Model above).
     // Validate admin-only order status updates while keeping all order details immutable
     function isValidAdminOrderStatusUpdate() {
       let immutableFields = [
@@ -703,23 +561,6 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
-    // Validate authenticated customer inventory stock deduction during checkout
-    function isValidCustomerStockDeduction(productId) {
-      return isAuthenticated() &&
-             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockCount', 'stockStatus', 'updatedAt']) &&
-             areImmutableFieldsUnchanged(['id', 'createdAt']) &&
-             resource.data.stockCount is int &&
-             resource.data.stockCount > 0 &&
-             resource.data.stockStatus != 'out_of_stock' &&
-             request.resource.data.stockCount is int &&
-             request.resource.data.stockCount >= 0 &&
-             request.resource.data.stockCount < resource.data.stockCount &&
-             (resource.data.stockCount - request.resource.data.stockCount) <= 99 &&
-             ((request.resource.data.stockCount == 0 && request.resource.data.stockStatus == 'out_of_stock') ||
-              (request.resource.data.stockCount > 0 && request.resource.data.stockStatus in ['in_stock', 'low_stock'])) &&
-             isValidProduct(request.resource.data, productId);
-    }
-
     // Validate individual hero banner slide map inside siteContent/hero.banners
     function isValidHeroSlide(slide) {
       return slide is map &&
@@ -871,11 +712,11 @@ service cloud.firestore {
     }
 
     // Public storefront product catalog & inventory
-    // Readable by all visitors; create/delete and full updates are restricted to verified admins.
-    // Authenticated customers may also perform constrained stock-decrement updates
-    // during checkout (only stockCount, stockStatus, and updatedAt).
-    // Note: Moving order creation + stock deduction into a Cloud Function (Admin SDK)
-    // is recommended for full server-side verification beyond Spark-plan client rules.
+    // Readable by all visitors; all client writes (create, update, and delete)
+    // are restricted exclusively to verified admins (`isAdmin()`).
+    // Order-time inventory stock deductions are performed exclusively server-side
+    // via `functions/api/orders.ts` using Firebase Admin / Service Account
+    // credentials; direct client stock updates are denied.
     match /products/{productId} {
       allow read: if true;
 
@@ -885,8 +726,6 @@ service cloud.firestore {
       allow update: if isAdmin() &&
                        isValidProduct(request.resource.data, productId) &&
                        areImmutableFieldsUnchanged(['id', 'createdAt']);
-
-      allow update: if isValidCustomerStockDeduction(productId);
 
       allow delete: if isAdmin();
     }
@@ -907,7 +746,10 @@ service cloud.firestore {
     }
 
     // Customer orders (contains PII: customerEmail, shippingAddress)
-    // Owners can read their own orders and place new 'placed' orders.
+    // Owners can read only their own orders. Order creation is performed
+    // exclusively server-side via `functions/api/orders.ts` using Firebase
+    // Admin / Service Account credentials; client creates are strictly denied
+    // so callers cannot forge prices, subtotals, or discounts.
     // Verified admins can read all orders and update only the 'status' field;
     // all other fields are immutable and deletes are denied to preserve audit integrity.
     match /orders/{orderId} {
@@ -915,8 +757,7 @@ service cloud.firestore {
                       resource.data.userId == request.auth.uid) ||
                      isAdmin();
 
-      allow create: if isAuthenticated() &&
-                       isValidOrder(request.resource.data);
+      allow create: if false;
 
       allow update: if isAdmin() &&
                        isValidAdminOrderStatusUpdate();
