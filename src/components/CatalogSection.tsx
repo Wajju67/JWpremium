@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { useCatalog } from '../hooks/useCatalog';
 import { useStore } from '../context/StoreContext';
 import { getProductPriceRange } from '../lib/format';
 import { ProductCard } from './ProductCard';
 
 export const CatalogSection: React.FC = () => {
-  const { products, activeCategory, setActiveCategory } = useStore();
+  const { products } = useCatalog();
+  const { activeCategory, setActiveCategory } = useStore();
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
   const [queryText, setQueryText] = useState('');
 

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCatalog } from '../hooks/useCatalog';
 import { useStore } from '../context/StoreContext';
 import type { HeroSlide } from '../types';
 
 export const Hero: React.FC = () => {
-  const { hero, jumpToCategory } = useStore();
+  const { hero } = useCatalog();
+  const { jumpToCategory } = useStore();
 
   const slides: HeroSlide[] = useMemo(() => {
     if (Array.isArray(hero.banners) && hero.banners.length > 0) {

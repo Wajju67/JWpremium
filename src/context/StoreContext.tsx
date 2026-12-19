@@ -8,7 +8,6 @@ import React, {
   useState,
 } from 'react';
 import type { User } from 'firebase/auth';
-import { DEFAULT_ANNOUNCEMENT, DEFAULT_HERO, STARTER_PRODUCTS } from '../data/starterProducts';
 import { applyCartQtyDelta, tryAppendToCartDraft } from '../lib/cart';
 import {
   ensureUserDoc,
@@ -20,12 +19,21 @@ import {
   saveUserCart,
   saveUserPhotoURL,
   saveUserWishlist,
-  subscribeAnnouncementContent,
   subscribeAuth,
-  subscribeCatalogProducts,
-  subscribeHeroContent,
   updateUserDisplayName,
 } from '../lib/firebase';
+import {
+  ADDRESSES_KEY,
+  CART_KEY,
+  LAST_UID_KEY,
+  loadStorage,
+  removeStorage,
+  saveStorage,
+  THEME_KEY,
+  WISHLIST_KEY,
+} from '../lib/storage';
+import { useCatalog } from '../hooks/useCatalog';
+import { CatalogProvider } from './CatalogContext';
 import type {
   AnnouncementContent,
   CartItem,
@@ -37,38 +45,6 @@ import type {
   RouteView,
   SavedAddress,
 } from '../types';
-
-const CART_KEY = 'jw_store_cart_v1';
-const WISHLIST_KEY = 'jw_store_wishlist_v1';
-const ADDRESSES_KEY = 'jw_store_addresses_v1';
-const LAST_UID_KEY = 'jw_last_uid_v1';
-const ANNOUNCEMENT_KEY = 'jw_store_announcement_v1';
-const THEME_KEY = 'color-scheme';
-
-function loadStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function saveStorage(key: string, val: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(val));
-  } catch {
-    // Ignore storage failures
-  }
-}
-
-function removeStorage(key: string): void {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // Ignore storage failures
-  }
-}
 
 function detectInitialRoute(): RouteView {
   const hash = window.location.hash.toLowerCase();
@@ -186,7 +162,7 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const StoreStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [route, setRoute] = useState<RouteView>(detectInitialRoute);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!isConfigured());
@@ -197,21 +173,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     sanitizeSavedAddresses(loadStorage<SavedAddress[]>(ADDRESSES_KEY, []))
   );
 
-  const [products, setProducts] = useState<Product[]>(STARTER_PRODUCTS);
-  const [hasCloudCatalog, setHasCloudCatalog] = useState(false);
-  const [catalogLoaded, setCatalogLoaded] = useState(false);
-  const [hero, setHero] = useState<HeroContent>(DEFAULT_HERO);
-  const [announcement, setAnnouncement] = useState<AnnouncementContent>(() =>
-    loadStorage<AnnouncementContent>(ANNOUNCEMENT_KEY, DEFAULT_ANNOUNCEMENT)
-  );
-  const [announcementReady, setAnnouncementReady] = useState<boolean>(() => {
-    if (!isConfigured()) return true;
-    try {
-      return Boolean(localStorage.getItem(ANNOUNCEMENT_KEY));
-    } catch {
-      return false;
-    }
-  });
+  const {
+    products,
+    hasCloudCatalog,
+    catalogLoaded,
+    hero,
+    announcement,
+    announcementReady,
+  } = useCatalog();
 
   const [cart, setCart] = useState<CartItem[]>(() => loadStorage<CartItem[]>(CART_KEY, []));
   const [wishlist, setWishlist] = useState<string[]>(() =>
@@ -481,56 +450,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     });
     return unsub;
-  }, []);
-
-  // Subscribe to live Firestore catalog, hero, and announcement bar
-  useEffect(() => {
-    if (!isConfigured()) {
-      setCatalogLoaded(true);
-      return;
-    }
-
-    const unsubProducts = subscribeCatalogProducts(
-      (items) => {
-        setHasCloudCatalog(items.length > 0);
-        setProducts(items.length > 0 ? items : STARTER_PRODUCTS);
-        setCatalogLoaded(true);
-      },
-      () => {
-        setCatalogLoaded(true);
-      }
-    );
-
-    const unsubHero = subscribeHeroContent((remoteHero) => {
-      setHero(remoteHero ? { ...DEFAULT_HERO, ...remoteHero } : DEFAULT_HERO);
-    });
-
-    const fallbackTimer = window.setTimeout(() => {
-      setAnnouncementReady(true);
-    }, 1500);
-
-    const unsubAnnouncement = subscribeAnnouncementContent(
-      (remoteAnn) => {
-        window.clearTimeout(fallbackTimer);
-        const next = remoteAnn
-          ? { ...DEFAULT_ANNOUNCEMENT, ...remoteAnn }
-          : DEFAULT_ANNOUNCEMENT;
-        setAnnouncement(next);
-        saveStorage(ANNOUNCEMENT_KEY, next);
-        setAnnouncementReady(true);
-      },
-      () => {
-        window.clearTimeout(fallbackTimer);
-        setAnnouncementReady(true);
-      }
-    );
-
-    return () => {
-      window.clearTimeout(fallbackTimer);
-      unsubProducts();
-      unsubHero();
-      unsubAnnouncement();
-    };
   }, []);
 
   const persistCart = useCallback((nextCart: CartItem[]) => {
@@ -910,6 +829,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 };
+
+export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <CatalogProvider>
+    <StoreStateProvider>{children}</StoreStateProvider>
+  </CatalogProvider>
+);
 
 export function useStore(): StoreContextValue {
   const ctx = useContext(StoreContext);
